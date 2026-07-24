@@ -9,9 +9,17 @@ help: ## Lista os alvos disponíveis
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
 
+.PHONY: web
+web: ## Compila o painel (web/dist), que é embutido no binário
+	cd web && npm install --silent && npm run build
+
 .PHONY: build
-build: ## Compila os binários em ./bin
+build: ## Compila os binários em ./bin (use `make all` para incluir o painel)
 	go build -ldflags "$(LDFLAGS)" -o bin/cyberlabd ./cmd/cyberlabd
+	go build -ldflags "$(LDFLAGS)" -o bin/cyberlab ./cmd/cyberlab
+
+.PHONY: all
+all: web build ## Painel e binários, na ordem certa
 
 .PHONY: run
 run: ## Sobe o cyberlabd localmente

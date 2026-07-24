@@ -71,6 +71,19 @@ check_prereqs() {
 # -------------------------------------------------------------------- compilar
 
 run_build() {
+  step "Painel (Vite + React)"
+  if ! command -v npm >/dev/null 2>&1; then
+    warn "npm ausente; pulando o build do painel"
+  else
+    (cd web && npm install --silent >/dev/null 2>&1 && npm run build >/tmp/cyberlab-web.log 2>&1)
+    if [[ -f web/dist/index.html ]]; then
+      ok "painel compilado ($(du -sh web/dist | cut -f1))"
+    else
+      fail "o build do painel falhou:"
+      tail -20 /tmp/cyberlab-web.log
+    fi
+  fi
+
   step "Formatação"
   local unformatted
   unformatted=$(gofmt -l ./cmd ./internal 2>/dev/null)
@@ -338,6 +351,25 @@ run_api() {
     return 1
   fi
   ok "cyberlabd no ar"
+
+  step "Painel servido pelo binário"
+  if [[ -f web/dist/index.html ]]; then
+    local html
+    html=$(curl -sS "${API}/")
+    if grep -qi 'id="root"' <<<"$html" && grep -qi "<title>CyberLab" <<<"$html"; then
+      ok "GET / entrega o painel"
+    else
+      fail "GET / não entregou o HTML do painel: $(head -c 200 <<<"$html")"
+    fi
+    # Rota do roteador do cliente precisa cair no index, não em 404.
+    expect_status "$(curl -sS -o /dev/null -w '%{http_code}' "${API}/conta")" 200 \
+      "rota do cliente devolve o index"
+    # E a API não pode ser engolida pelo painel.
+    expect_status "$(curl -sS -o /dev/null -w '%{http_code}' "${API}/api/nao-existe")" 404 \
+      "rota inexistente da API continua 404"
+  else
+    warn "painel não compilado; pulando as checagens de entrega"
+  fi
 
   step "Rotas protegidas exigem sessão"
   expect_status "$(call GET /api/labs "$COOKIES")" 401 "GET /api/labs sem sessão é recusado"

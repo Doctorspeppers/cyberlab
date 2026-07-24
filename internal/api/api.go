@@ -15,6 +15,7 @@ import (
 	"github.com/Doctorspeppers/cyberlab/internal/dockerx"
 	"github.com/Doctorspeppers/cyberlab/internal/lab"
 	"github.com/Doctorspeppers/cyberlab/internal/store"
+	"github.com/Doctorspeppers/cyberlab/web"
 )
 
 // Server reúne as dependências dos handlers.
@@ -89,11 +90,16 @@ func (s *Server) Routes() http.Handler {
 		})
 
 		r.With(s.requireAuth).Get("/events", s.handleEvents)
+
+		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+			writeError(w, http.StatusNotFound, "rota não encontrada")
+		})
 	})
 
-	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "rota não encontrada")
-	})
+	// Tudo que não é /api nem /healthz é o painel. Precisa vir por último,
+	// senão engoliria as rotas da API.
+	panel := web.Handler()
+	r.NotFound(panel.ServeHTTP)
 
 	return r
 }
