@@ -48,6 +48,15 @@ type Manager struct {
 	// para o Traefik roteá-lo no domínio raiz. Vazio não publica o painel.
 	PanelService string
 
+	// ForceHTTP1 faz os roteadores anunciarem apenas http/1.1 no ALPN.
+	//
+	// WebSocket sobre HTTP/2 depende do CONNECT estendido do RFC 8441, que o
+	// Traefik não implementa: com h2 negociado, o navegador tenta e a conexão
+	// morre. Forçar http/1.1 resolve — mas nem toda rede lida bem com um
+	// servidor que não oferece h2, então isto fica desligado por padrão e é
+	// ligado só onde comprovadamente ajuda.
+	ForceHTTP1 bool
+
 	// PortMin e PortMax delimitam a faixa de portas de host para os modos
 	// TCP. Uma faixa dedicada mantém previsível o que precisa ser liberado
 	// no firewall.

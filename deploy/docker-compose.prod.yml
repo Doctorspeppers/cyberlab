@@ -80,6 +80,7 @@ services:
       CYBERLAB_TRAEFIK_DYNAMIC: /etc/traefik/dynamic/cyberlab.yml
       CYBERLAB_TRAEFIK_RESOLVER: cloudflare
       CYBERLAB_TRAEFIK_CONTAINER: traefik
+      CYBERLAB_FORCE_HTTP1: ${CYBERLAB_FORCE_HTTP1:-false}
       CYBERLAB_PORT_MIN: ${CYBERLAB_PORT_MIN:-30000}
       CYBERLAB_PORT_MAX: ${CYBERLAB_PORT_MAX:-32000}
       TZ: ${TZ:-America/Sao_Paulo}

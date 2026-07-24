@@ -106,6 +106,7 @@ func run(log *slog.Logger) error {
 		DynamicConfigPath: cfg.TraefikDynamicPath,
 		TraefikContainer:  cfg.TraefikContainer,
 		PanelService:      cfg.PanelService,
+		ForceHTTP1:        cfg.ForceHTTP1,
 		PortMin:           cfg.PortMin,
 		PortMax:           cfg.PortMax,
 	}

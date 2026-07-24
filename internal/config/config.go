@@ -64,6 +64,10 @@ type Config struct {
 	// Traefik roteá-lo no domínio raiz.
 	PanelService string
 
+	// ForceHTTP1 anuncia apenas http/1.1 no ALPN dos roteadores, o que faz o
+	// WebSocket funcionar em navegador. Desligado por padrão.
+	ForceHTTP1 bool
+
 	// PortMin e PortMax delimitam a faixa de portas de host usada pelos modos
 	// TCP. Faixa dedicada mantém previsível o que liberar no firewall.
 	PortMin int
@@ -92,6 +96,7 @@ func Load() (Config, error) {
 		TraefikCertResolver: env("CYBERLAB_TRAEFIK_RESOLVER", "cloudflare"),
 		TraefikContainer:    env("CYBERLAB_TRAEFIK_CONTAINER", "traefik"),
 		PanelService:        env("CYBERLAB_PANEL_SERVICE", "cyberlabd:8080"),
+		ForceHTTP1:          os.Getenv("CYBERLAB_FORCE_HTTP1") == "true",
 		PortMin:             30000,
 		PortMax:             32000,
 		ShutdownTimeout:     15 * time.Second,

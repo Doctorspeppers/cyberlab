@@ -67,10 +67,11 @@ type traefikServer struct {
 // RFC 8441, que o Traefik não implementa. Com h2 negociado, o Firefox tenta e
 // falha; anunciar só http/1.1 mantém o upgrade funcionando.
 func (m *Manager) tlsBlock() *traefikTLS {
-	if m.CertResolver == "" {
-		return &traefikTLS{Options: tlsOptionName}
+	t := &traefikTLS{CertResolver: m.CertResolver}
+	if m.ForceHTTP1 {
+		t.Options = tlsOptionName
 	}
-	return &traefikTLS{CertResolver: m.CertResolver, Options: tlsOptionName}
+	return t
 }
 
 // writeTraefikConfig regenera o arquivo de configuração dinâmica a partir das
@@ -94,9 +95,11 @@ func (m *Manager) writeTraefikConfig(ctx context.Context) error {
 			Routers:  map[string]traefikRouter{},
 			Services: map[string]traefikService{},
 		},
-		TLS: &traefikTLSTop{Options: map[string]traefikTLSOption{
+	}
+	if m.ForceHTTP1 {
+		cfg.TLS = &traefikTLSTop{Options: map[string]traefikTLSOption{
 			tlsOptionName: {ALPNProtocols: []string{"http/1.1"}},
-		}},
+		}}
 	}
 
 	// O painel entra na mesma configuração em vez de num arquivo à parte: o
