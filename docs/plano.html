@@ -1,0 +1,1104 @@
+<title>CyberLab — Plano de Arquitetura</title>
+
+<style>
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 240 10% 3.9%;
+    --card: 0 0% 100%;
+    --muted: 240 4.8% 95.9%;
+    --muted-foreground: 240 3.8% 46.1%;
+    --border: 240 5.9% 90%;
+    --input: 240 5.9% 90%;
+    --primary: 240 5.9% 10%;
+    --primary-foreground: 0 0% 98%;
+    --accent: 173 60% 33%;
+    --accent-soft: 173 45% 94%;
+    --ring: 173 58% 39%;
+
+    --blocker: 349 62% 44%;
+    --blocker-soft: 349 60% 96%;
+    --enabler: 160 60% 30%;
+    --enabler-soft: 160 50% 95%;
+    --warn: 32 75% 38%;
+    --warn-soft: 40 80% 95%;
+
+    --radius: 0.5rem;
+    --shadow-sm: 0 1px 2px 0 hsl(240 10% 3.9% / 0.05);
+    --shadow-md: 0 1px 3px 0 hsl(240 10% 3.9% / 0.07), 0 1px 2px -1px hsl(240 10% 3.9% / 0.07);
+
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --background: 240 10% 3.9%;
+      --foreground: 0 0% 98%;
+      --card: 240 8% 5.5%;
+      --muted: 240 3.7% 13%;
+      --muted-foreground: 240 5% 64.9%;
+      --border: 240 3.7% 17%;
+      --input: 240 3.7% 17%;
+      --primary: 0 0% 98%;
+      --primary-foreground: 240 5.9% 10%;
+      --accent: 172 62% 50%;
+      --accent-soft: 173 45% 12%;
+      --ring: 172 62% 50%;
+
+      --blocker: 349 75% 66%;
+      --blocker-soft: 349 40% 13%;
+      --enabler: 160 55% 55%;
+      --enabler-soft: 160 40% 11%;
+      --warn: 40 85% 62%;
+      --warn-soft: 38 45% 12%;
+
+      --shadow-sm: 0 1px 2px 0 hsl(0 0% 0% / 0.3);
+      --shadow-md: 0 1px 3px 0 hsl(0 0% 0% / 0.4), 0 1px 2px -1px hsl(0 0% 0% / 0.4);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --background: 240 10% 3.9%;
+    --foreground: 0 0% 98%;
+    --card: 240 8% 5.5%;
+    --muted: 240 3.7% 13%;
+    --muted-foreground: 240 5% 64.9%;
+    --border: 240 3.7% 17%;
+    --input: 240 3.7% 17%;
+    --primary: 0 0% 98%;
+    --primary-foreground: 240 5.9% 10%;
+    --accent: 172 62% 50%;
+    --accent-soft: 173 45% 12%;
+    --ring: 172 62% 50%;
+    --blocker: 349 75% 66%;
+    --blocker-soft: 349 40% 13%;
+    --enabler: 160 55% 55%;
+    --enabler-soft: 160 40% 11%;
+    --warn: 40 85% 62%;
+    --warn-soft: 38 45% 12%;
+    --shadow-sm: 0 1px 2px 0 hsl(0 0% 0% / 0.3);
+    --shadow-md: 0 1px 3px 0 hsl(0 0% 0% / 0.4), 0 1px 2px -1px hsl(0 0% 0% / 0.4);
+  }
+
+  :root[data-theme="light"] {
+    --background: 0 0% 100%;
+    --foreground: 240 10% 3.9%;
+    --card: 0 0% 100%;
+    --muted: 240 4.8% 95.9%;
+    --muted-foreground: 240 3.8% 46.1%;
+    --border: 240 5.9% 90%;
+    --input: 240 5.9% 90%;
+    --primary: 240 5.9% 10%;
+    --primary-foreground: 0 0% 98%;
+    --accent: 173 60% 33%;
+    --accent-soft: 173 45% 94%;
+    --ring: 173 58% 39%;
+    --blocker: 349 62% 44%;
+    --blocker-soft: 349 60% 96%;
+    --enabler: 160 60% 30%;
+    --enabler-soft: 160 50% 95%;
+    --warn: 32 75% 38%;
+    --warn-soft: 40 80% 95%;
+    --shadow-sm: 0 1px 2px 0 hsl(240 10% 3.9% / 0.05);
+    --shadow-md: 0 1px 3px 0 hsl(240 10% 3.9% / 0.07), 0 1px 2px -1px hsl(240 10% 3.9% / 0.07);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-family: var(--sans);
+    font-size: 0.9375rem;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 60rem;
+    margin: 0 auto;
+    padding: 3.5rem 1.5rem 6rem;
+    display: flex;
+    flex-direction: column;
+    gap: 3.25rem;
+  }
+
+  a {
+    color: hsl(var(--accent));
+    text-decoration: none;
+    border-bottom: 1px solid hsl(var(--accent) / 0.3);
+  }
+  a:hover { border-bottom-color: hsl(var(--accent)); }
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+
+  /* ---------- header ---------- */
+  .masthead { display: flex; flex-direction: column; gap: 1.25rem; }
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: hsl(var(--muted-foreground));
+    margin: 0;
+  }
+  h1 {
+    font-size: clamp(2rem, 5vw, 2.75rem);
+    line-height: 1.12;
+    letter-spacing: -0.028em;
+    font-weight: 660;
+    margin: 0;
+    text-wrap: balance;
+  }
+  .lede {
+    font-size: 1.0625rem;
+    line-height: 1.6;
+    color: hsl(var(--muted-foreground));
+    margin: 0;
+    max-width: 46rem;
+    text-wrap: pretty;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 0.4375rem; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border: 1px solid hsl(var(--border));
+    border-radius: 9999px;
+    padding: 0.1875rem 0.625rem;
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.02em;
+    color: hsl(var(--muted-foreground));
+    background: hsl(var(--card));
+    white-space: nowrap;
+  }
+  .badge-solid {
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+    border-color: hsl(var(--primary));
+  }
+  .badge-accent {
+    background: hsl(var(--accent-soft));
+    color: hsl(var(--accent));
+    border-color: hsl(var(--accent) / 0.28);
+  }
+
+  hr.rule {
+    border: 0;
+    border-top: 1px solid hsl(var(--border));
+    margin: 0;
+  }
+
+  /* ---------- sections ---------- */
+  section { display: flex; flex-direction: column; gap: 1.25rem; }
+  .sec-head { display: flex; flex-direction: column; gap: 0.4375rem; }
+  h2 {
+    font-size: 1.4375rem;
+    letter-spacing: -0.018em;
+    font-weight: 640;
+    margin: 0;
+    text-wrap: balance;
+  }
+  .sec-note {
+    margin: 0;
+    color: hsl(var(--muted-foreground));
+    max-width: 46rem;
+    text-wrap: pretty;
+  }
+  p { margin: 0; text-wrap: pretty; }
+  .stack { display: flex; flex-direction: column; gap: 0.875rem; }
+
+  /* ---------- card ---------- */
+  .card {
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+    background: hsl(var(--card));
+    box-shadow: var(--shadow-sm);
+    padding: 1.375rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .card-title {
+    font-size: 0.9375rem;
+    font-weight: 620;
+    letter-spacing: -0.008em;
+    margin: 0;
+  }
+  .card-sub {
+    margin: 0;
+    font-size: 0.875rem;
+    color: hsl(var(--muted-foreground));
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: 0.875rem;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+    gap: 0.875rem;
+  }
+
+  /* ---------- table ---------- */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+    background: hsl(var(--card));
+    box-shadow: var(--shadow-sm);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    min-width: 34rem;
+  }
+  thead th {
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    font-weight: 500;
+    color: hsl(var(--muted-foreground));
+    padding: 0.75rem 1.125rem;
+    border-bottom: 1px solid hsl(var(--border));
+    white-space: nowrap;
+  }
+  tbody td {
+    padding: 0.8125rem 1.125rem;
+    border-bottom: 1px solid hsl(var(--border));
+    vertical-align: top;
+  }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover { background: hsl(var(--muted) / 0.55); }
+  td.key {
+    font-weight: 560;
+    white-space: nowrap;
+    width: 1%;
+  }
+  td.mono-cell { font-family: var(--mono); font-size: 0.8125rem; }
+
+  /* ---------- code ---------- */
+  code {
+    font-family: var(--mono);
+    font-size: 0.84em;
+    background: hsl(var(--muted));
+    border: 1px solid hsl(var(--border));
+    border-radius: 4px;
+    padding: 0.0625rem 0.3125rem;
+    white-space: nowrap;
+  }
+  pre {
+    margin: 0;
+    overflow-x: auto;
+    background: hsl(var(--muted) / 0.6);
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+    padding: 1rem 1.125rem;
+    font-family: var(--mono);
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    color: hsl(var(--foreground));
+  }
+  pre code {
+    background: none;
+    border: 0;
+    padding: 0;
+    font-size: inherit;
+    white-space: pre;
+  }
+  .cm { color: hsl(var(--muted-foreground)); }
+  .kw { color: hsl(var(--accent)); }
+
+  /* ---------- callout ---------- */
+  .callout {
+    border: 1px solid hsl(var(--border));
+    border-left: 3px solid hsl(var(--muted-foreground));
+    border-radius: var(--radius);
+    background: hsl(var(--card));
+    padding: 1rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4375rem;
+  }
+  .callout-label {
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    margin: 0;
+    color: hsl(var(--muted-foreground));
+  }
+  .callout-body { font-size: 0.9rem; margin: 0; }
+  .callout.warn {
+    border-left-color: hsl(var(--warn));
+    background: hsl(var(--warn-soft));
+  }
+  .callout.warn .callout-label { color: hsl(var(--warn)); }
+  .callout.gold {
+    border-left-color: hsl(var(--accent));
+    background: hsl(var(--accent-soft));
+  }
+  .callout.gold .callout-label { color: hsl(var(--accent)); }
+
+  /* ---------- constraints ---------- */
+  .constraint {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0 1rem;
+    align-items: start;
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+    background: hsl(var(--card));
+    box-shadow: var(--shadow-sm);
+    padding: 1.125rem 1.25rem;
+  }
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9999px;
+    padding: 0.125rem 0.5625rem;
+    font-family: var(--mono);
+    font-size: 0.6563rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .tag.block {
+    color: hsl(var(--blocker));
+    background: hsl(var(--blocker-soft));
+    border: 1px solid hsl(var(--blocker) / 0.3);
+  }
+  .tag.enable {
+    color: hsl(var(--enabler));
+    background: hsl(var(--enabler-soft));
+    border: 1px solid hsl(var(--enabler) / 0.3);
+  }
+  .constraint-body { display: flex; flex-direction: column; gap: 0.3125rem; }
+  .constraint-title { margin: 0; font-weight: 600; font-size: 0.9375rem; }
+  .constraint-text { margin: 0; font-size: 0.875rem; color: hsl(var(--muted-foreground)); }
+
+  /* ---------- roadmap ---------- */
+  .roadmap { display: flex; flex-direction: column; }
+  .phase {
+    display: grid;
+    grid-template-columns: 2.75rem 1fr;
+    gap: 0 1.125rem;
+    position: relative;
+    padding-bottom: 1.5rem;
+  }
+  .phase:last-child { padding-bottom: 0; }
+  .phase::before {
+    content: "";
+    position: absolute;
+    left: 1.3125rem;
+    top: 2.5rem;
+    bottom: 0;
+    width: 1px;
+    background: hsl(var(--border));
+  }
+  .phase:last-child::before { display: none; }
+  .pnum {
+    width: 2.75rem;
+    height: 2.125rem;
+    display: grid;
+    place-items: center;
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+    background: hsl(var(--muted));
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: hsl(var(--muted-foreground));
+    font-variant-numeric: tabular-nums;
+    z-index: 1;
+  }
+  .phase.next .pnum {
+    background: hsl(var(--accent-soft));
+    border-color: hsl(var(--accent) / 0.3);
+    color: hsl(var(--accent));
+  }
+  .pbody { display: flex; flex-direction: column; gap: 0.3125rem; padding-top: 0.1875rem; }
+  .ptitle {
+    margin: 0;
+    font-weight: 600;
+    font-size: 0.9375rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .ptext { margin: 0; font-size: 0.875rem; color: hsl(var(--muted-foreground)); }
+
+  /* ---------- checklist ---------- */
+  ol.checks {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    counter-reset: chk;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  ol.checks li {
+    counter-increment: chk;
+    display: grid;
+    grid-template-columns: 1.5rem 1fr;
+    gap: 0.75rem;
+    align-items: start;
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+    background: hsl(var(--card));
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+  }
+  ol.checks li::before {
+    content: counter(chk);
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    color: hsl(var(--muted-foreground));
+    background: hsl(var(--muted));
+    border: 1px solid hsl(var(--border));
+    border-radius: 4px;
+    width: 1.5rem;
+    height: 1.375rem;
+    display: grid;
+    place-items: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  ul.plain {
+    margin: 0;
+    padding-left: 1.125rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4375rem;
+    font-size: 0.9rem;
+  }
+  ul.plain li::marker { color: hsl(var(--muted-foreground)); }
+
+  footer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-top: 0.5rem;
+  }
+  .foot-text {
+    font-size: 0.8125rem;
+    color: hsl(var(--muted-foreground));
+    margin: 0;
+  }
+
+  @media (max-width: 34rem) {
+    .wrap { padding: 2.5rem 1.125rem 4rem; gap: 2.5rem; }
+    .constraint { grid-template-columns: 1fr; gap: 0.625rem; }
+    .phase { grid-template-columns: 2.25rem 1fr; gap: 0 0.875rem; }
+    .phase::before { left: 1.0625rem; }
+    .pnum { width: 2.25rem; }
+  }
+</style>
+
+<div class="wrap">
+
+  <header class="masthead">
+    <p class="eyebrow">Plano de arquitetura · v1</p>
+    <h1>CyberLab — plataforma de labs de cibersegurança sobre Docker</h1>
+    <p class="lede">
+      Você escolhe um template, e trinta segundos depois cada aluno tem um ambiente isolado e idêntico,
+      com topologia visível, terminal no navegador e acesso SSH pronto para copiar.
+    </p>
+    <div class="chips">
+      <span class="badge badge-solid">Go</span>
+      <span class="badge badge-solid">React + Vite</span>
+      <span class="badge">TanStack</span>
+      <span class="badge">shadcn/ui</span>
+      <span class="badge">Docker Engine API</span>
+      <span class="badge">Traefik</span>
+      <span class="badge">Cloudflare DNS-01</span>
+      <span class="badge">SQLite</span>
+    </div>
+  </header>
+
+  <hr class="rule" />
+
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">Contexto</p>
+      <h2>Por que existe</h2>
+    </div>
+    <div class="stack">
+      <p>
+        Você dá aulas de cibersegurança para um grupo e precisa provisionar cenários práticos — atacante,
+        alvos vulneráveis, segmentação de rede, pivoting — sem montar tudo à mão a cada aula.
+      </p>
+      <p>
+        A ideia começou como ferramenta local ligada ao socket Docker. Nas definições ela virou uma
+        <strong>plataforma multi-tenant hospedada num VPS</strong>: cada aluno tem conta, sobe suas próprias
+        instâncias a partir de um catálogo e as destrói; cada nó é acessível por SSH e por terminal no navegador;
+        a topologia de rede é visual — é o principal instrumento didático; serviços web ganham subdomínio com TLS;
+        e portas e conexões podem ser alteradas ao vivo, durante a aula.
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">Fundações</p>
+      <h2>Decisões travadas</h2>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col">Tema</th><th scope="col">Decisão</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="key">Backend</td><td>Go com o SDK oficial <code>docker/docker/client</code>, binário único</td></tr>
+          <tr><td class="key">Frontend</td><td>Vite + React + TypeScript, TanStack Router/Query, shadcn/ui</td></tr>
+          <tr><td class="key">Roteamento HTTP</td><td>Traefik, certificado wildcard via ACME <strong>DNS-01</strong> na Cloudflare</td></tr>
+          <tr><td class="key">DNS</td><td>Um registro A wildcard <code>*.labs.dominio.com</code> criado uma vez; subir lab não toca em DNS</td></tr>
+          <tr><td class="key">SSH</td><td>Bastion próprio em Go na porta <strong>2222</strong>; painel entrega o comando pronto e o bloco <code>~/.ssh/config</code></td></tr>
+          <tr><td class="key">Login</td><td>Contas locais com convite por link; chave pública SSH no perfil</td></tr>
+          <tr><td class="key">Permissão do aluno</td><td>Sobe e destrói labs do catálogo com quota; controle total dentro do próprio lab</td></tr>
+          <tr><td class="key">Portas dinâmicas</td><td>Híbrido — sidecar socat como padrão, recriar container quando o binding nativo importa</td></tr>
+          <tr><td class="key">Postura de rede</td><td>Declarada por template</td></tr>
+          <tr><td class="key">Hospedagem</td><td>VPS remoto dedicado; a máquina de desenvolvimento fica separada</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">Restrições reais</p>
+      <h2>O que o Docker e o Traefik impõem</h2>
+      <p class="sec-note">
+        Três limitações não contornáveis definem boa parte da arquitetura. Duas fecham portas; a terceira abre a
+        mais valiosa.
+      </p>
+    </div>
+    <div class="stack">
+
+      <article class="constraint">
+        <span class="tag block">Bloqueia</span>
+        <div class="constraint-body">
+          <p class="constraint-title">A Engine API não altera <code>PortBindings</code> de container rodando</p>
+          <p class="constraint-text">
+            <code>POST /containers/{id}/update</code> só muda limites de recurso e restart policy. Publicar uma porta
+            nova exige recriar o container <em>ou</em> colocar um proxy na frente — daí o modo híbrido.
+          </p>
+        </div>
+      </article>
+
+      <article class="constraint">
+        <span class="tag block">Bloqueia</span>
+        <div class="constraint-body">
+          <p class="constraint-title">O Traefik não roteia SSH por hostname</p>
+          <p class="constraint-text">
+            Roteamento TCP depende de <code>HostSNI</code>, que exige TLS na conexão, e SSH puro não tem SNI. Daí o
+            bastion próprio, que resolve o destino pelo <em>username</em> em vez do hostname.
+          </p>
+        </div>
+      </article>
+
+      <article class="constraint">
+        <span class="tag enable">Habilita</span>
+        <div class="constraint-body">
+          <p class="constraint-title"><code>network connect/disconnect</code> funciona em container rodando</p>
+          <p class="constraint-text">
+            O único dos três que joga a favor — e por sorte é justamente o gesto didático mais valioso: conectar e
+            desconectar redes ao vivo para demonstrar segmentação, pivoting e isolamento de um host comprometido.
+          </p>
+        </div>
+      </article>
+
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">Arquitetura</p>
+      <h2>Dois planos, uma fronteira de confiança</h2>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col">Serviço</th><th scope="col">Papel no control plane</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="key mono-cell">traefik</td><td>TLS wildcard; roteia <code>*.labs.dominio.com</code> para os serviços web dos labs e para o painel</td></tr>
+          <tr><td class="key mono-cell">cyberlabd</td><td>Cérebro em Go: REST + WebSocket, orquestra o Docker, serve o frontend embutido</td></tr>
+          <tr><td class="key mono-cell">cyberlab-ssh</td><td>Bastion SSH em Go, porta 2222</td></tr>
+          <tr><td class="key mono-cell">sqlite</td><td>Usuários, convites, labs e quotas, em volume nomeado</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout gold">
+      <p class="callout-label">Regra de ouro</p>
+      <p class="callout-body">
+        Apenas o <code>cyberlabd</code> monta <code>/var/run/docker.sock</code> — o socket equivale a root no host.
+        O Traefik <strong>não</strong> recebe o socket: em vez do Docker provider, o backend escreve configuração
+        dinâmica em arquivo e o Traefik faz watch. Elimina a superfície de ataque mais óbvia e ainda deixa as regras
+        de roteamento auditáveis.
+      </p>
+    </div>
+
+    <div class="grid-2">
+      <article class="card">
+        <h3 class="card-title">Labels como fonte da verdade</h3>
+        <p class="card-sub">
+          O estado real vive no Docker, não no banco. O <code>cyberlabd</code> se recupera sozinho após restart, e a
+          limpeza de emergência é um comando só.
+        </p>
+        <pre><code>cyberlab.managed=true
+cyberlab.lab.id=&lt;uuid&gt;
+cyberlab.lab.slug=&lt;slug curto&gt;
+cyberlab.owner.id=&lt;user uuid&gt;
+cyberlab.template=&lt;nome&gt;
+cyberlab.node=&lt;nome do nó&gt;
+cyberlab.role=node|sidecar|egress</code></pre>
+        <p class="card-sub">
+          Nomes prefixados — containers <code>cl-&lt;slug&gt;-&lt;nó&gt;</code>, redes
+          <code>cl-&lt;slug&gt;-&lt;rede&gt;</code> — evitam colisão com seus outros projetos no host.
+        </p>
+      </article>
+
+      <article class="card">
+        <h3 class="card-title">Reconciler e eventos</h3>
+        <p class="card-sub">
+          Uma goroutine assina o stream <code>client.Events()</code> do Docker e empurra mudanças para o painel via
+          WebSocket: a topologia é viva, sem polling.
+        </p>
+        <p class="card-sub">
+          Em paralelo, um loop a cada 30&nbsp;s compara Docker × SQLite e corrige divergências — container morto, rede
+          órfã.
+        </p>
+        <p class="card-sub">
+          Um <strong>reaper</strong> destrói labs após o TTL de inatividade. Num VPS isso não é otimização, é
+          requisito: sem ele a máquina enche em duas semanas.
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">Catálogo</p>
+      <h2>Spec de template</h2>
+      <p class="sec-note">
+        Um diretório de YAML versionáveis. <code>internal: true</code> por rede é o mecanismo de isolamento;
+        <code>egress: true</code> por nó anexa uma rede de saída <em>daquele lab</em> — então não há caminho lateral
+        entre labs de alunos diferentes.
+      </p>
+    </div>
+    <pre><code><span class="kw">name:</span> pivoting-basico
+<span class="kw">description:</span> DMZ + rede interna; comprometer o web server e pivotar para o banco
+<span class="kw">version:</span> 1
+
+<span class="kw">networks:</span>
+  - name: dmz
+    subnet: 10.10.1.0/24
+    internal: true          <span class="cm"># sem saída para internet nem para a LAN do VPS</span>
+  - name: interna
+    subnet: 10.10.2.0/24
+    internal: true
+
+<span class="kw">nodes:</span>
+  - name: kali
+    image: kalilinux/kali-rolling
+    networks: [dmz]
+    capabilities: [NET_ADMIN, NET_RAW]
+    egress: true            <span class="cm"># ganha rede extra com saída, para apt/pip</span>
+    shell: /bin/bash
+
+  - name: web
+    image: vulnerables/web-dvwa
+    networks: [dmz, interna]
+    expose_http:
+      - port: 80
+        subdomain: dvwa     <span class="cm"># vira dvwa-&lt;slug&gt;.labs.dominio.com</span>
+
+  - name: db
+    image: mysql:5.7
+    networks: [interna]
+    env:
+      MYSQL_ROOT_PASSWORD: senha-fraca
+
+<span class="kw">limits:</span>
+  cpus: <span class="cm">"0.5"</span>
+  memory: 512m
+
+<span class="kw">ttl_hours:</span> 8</code></pre>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">Exposição</p>
+      <h2>Três modos, escolhidos por porta</h2>
+    </div>
+    <div class="grid-3">
+
+      <article class="card">
+        <div class="chips"><span class="badge badge-accent">Padrão para web</span></div>
+        <h3 class="card-title">HTTP via Traefik</h3>
+        <p class="card-sub">
+          O backend escreve o router no arquivo dinâmico e conecta o Traefik à rede de borda daquele lab. Nenhuma
+          porta de host consumida, TLS de graça pelo wildcard, endereço legível.
+        </p>
+        <p class="card-sub">
+          Como o Traefik entra numa rede <em>por lab</em>, e não numa rede compartilhada, o isolamento entre labs
+          continua de pé.
+        </p>
+      </article>
+
+      <article class="card">
+        <div class="chips"><span class="badge badge-accent">Padrão para TCP</span></div>
+        <h3 class="card-title">Sidecar socat</h3>
+        <p class="card-sub">
+          Um container <code>alpine/socat</code> na mesma rede do alvo publica uma porta da faixa gerenciada
+          (30000–32000) e encaminha. Instantâneo, não derruba o alvo, e remover é só matar o sidecar.
+        </p>
+        <p class="card-sub">
+          Ressalva a comunicar em aula: o alvo vê o tráfego com o IP do proxy, então exercício de análise de origem
+          pede o outro modo.
+        </p>
+      </article>
+
+      <article class="card">
+        <div class="chips"><span class="badge">Binding nativo</span></div>
+        <h3 class="card-title">Recriar container</h3>
+        <p class="card-sub">
+          Remove e recria com o novo <code>PortBindings</code>, preservando volumes, labels e conexões de rede.
+        </p>
+        <p class="card-sub">
+          Entrega binding real, ao custo de perder estado em memória e processos rodando. É a opção certa quando o
+          exercício é sobre a própria rede.
+        </p>
+      </article>
+
+    </div>
+    <p class="sec-note">
+      Conectar e desconectar rede é caso à parte: nativo, ao vivo, sem sidecar e sem recriação.
+    </p>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">Acesso</p>
+      <h2>Um caminho de código para terminal e SSH</h2>
+      <p class="sec-note">
+        Web terminal e bastion compartilham <code>internal/execstream</code>, o que garante que a checagem de
+        autorização é literalmente a mesma nos dois. Ambos usam <code>ContainerExecAttach</code> do SDK.
+      </p>
+    </div>
+
+    <div class="callout gold">
+      <p class="callout-label">Consequência que vale ouro</p>
+      <p class="callout-body">
+        Nenhuma imagem de lab precisa de <code>sshd</code> instalado. O bastion não fala SSH com o container — ele
+        termina o SSH do aluno e faz <code>docker exec</code>. Qualquer imagem funciona, até <code>alpine</code> puro.
+      </p>
+    </div>
+
+    <div class="grid-2">
+      <article class="card">
+        <h3 class="card-title">Como o aluno entra</h3>
+        <p class="card-sub">
+          Destino codificado no username, após checagem de propriedade:
+        </p>
+        <pre><code>ssh -p 2222 a1b2c3-kali@labs.dominio.com</code></pre>
+        <p class="card-sub">
+          Username simples abre um menu interativo em bubbletea listando os labs e nós dele. O painel também entrega
+          o bloco pronto para colar:
+        </p>
+        <pre><code><span class="kw">Host</span> lab-*
+  HostName labs.dominio.com
+  Port 2222
+  User %n</code></pre>
+        <p class="card-sub">Aí basta <code>ssh lab-a1b2c3-kali</code> e a porta some da frente.</p>
+      </article>
+
+      <article class="card">
+        <h3 class="card-title">Por que 2222</h3>
+        <p class="card-sub">
+          O bastion escuta em 2222 dentro do container, publicado como <code>2222:2222</code> — sem root e sem
+          <code>CAP_NET_BIND_SERVICE</code>. O <code>sshd</code> do host fica intocado na 22 e o risco de lockout é
+          zero.
+        </p>
+        <p class="card-sub">
+          Migrar para a 22 depois é só mudar a publicação. No Ubuntu 24.04 isso exige mexer no <code>ssh.socket</code>,
+          não no <code>sshd_config</code>: o SSH é ativado por socket e a diretiva <code>Port</code> é simplesmente
+          ignorada.
+        </p>
+        <p class="card-sub">
+          Autenticação por chave pública do perfil, com fallback para senha da conta. Sessões gravadas em formato
+          asciinema — material de revisão pós-aula.
+        </p>
+      </article>
+    </div>
+
+    <div class="callout warn">
+      <p class="callout-label">Cloudflare</p>
+      <p class="callout-body">
+        O registro DNS do bastion precisa ficar <strong>cinza (DNS only)</strong>. O proxy laranja só passa HTTP e
+        HTTPS; SSH exigiria o Spectrum, que é pago.
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">Repositório</p>
+      <h2>Estrutura e dependências</h2>
+    </div>
+    <pre><code>cyber/
+├── cmd/
+│   ├── cyberlabd/           <span class="cm"># API + frontend embutido (embed.FS)</span>
+│   └── cyberlab-ssh/        <span class="cm"># bastion</span>
+├── internal/
+│   ├── dockerx/             <span class="cm"># wrapper do SDK: containers, redes, exec, eventos</span>
+│   ├── lab/                 <span class="cm"># template parser, provisioner, reconciler, reaper</span>
+│   ├── expose/              <span class="cm"># sidecar socat, recreate, config do Traefik</span>
+│   ├── execstream/          <span class="cm"># exec compartilhado: web terminal + bastion</span>
+│   ├── auth/                <span class="cm"># contas, convites, sessões, chaves, RBAC, quotas</span>
+│   ├── store/               <span class="cm"># sqlite + migrations embutidas</span>
+│   └── api/                 <span class="cm"># handlers REST + WebSocket</span>
+├── templates/               <span class="cm"># catálogo YAML</span>
+├── web/                     <span class="cm"># Vite + React</span>
+└── deploy/                  <span class="cm"># compose de produção, traefik, firewall</span></code></pre>
+
+    <div class="grid-2">
+      <article class="card">
+        <h3 class="card-title">Go</h3>
+        <p class="card-sub">
+          <code>docker/docker/client</code> · <code>charmbracelet/wish</code> + <code>bubbletea</code> ·
+          <code>go-chi/chi/v5</code> · <code>coder/websocket</code> · <code>modernc.org/sqlite</code> (Go puro, sem
+          cgo, binário estático) · <code>golang.org/x/crypto</code> (argon2id) · <code>gopkg.in/yaml.v3</code>
+        </p>
+      </article>
+      <article class="card">
+        <h3 class="card-title">Frontend</h3>
+        <p class="card-sub">
+          <code>@xyflow/react</code> para a topologia — suporta arrastar um nó para dentro de uma rede, gesto que
+          dispara o <code>network connect</code>. <code>@xterm/xterm</code> com <code>addon-fit</code> para o
+          terminal.
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">Execução</p>
+      <h2>Roadmap</h2>
+      <p class="sec-note">
+        As fases 0 a 6 formam a v1 entregável. As seguintes não exigem retrabalho: o spec de template e o esquema de
+        labels já as comportam. A ordem delas é por valor didático.
+      </p>
+    </div>
+
+    <div class="roadmap">
+
+      <div class="phase">
+        <span class="pnum">00</span>
+        <div class="pbody">
+          <p class="ptitle">Fundação <span class="badge">v1</span></p>
+          <p class="ptext">
+            <code>go.mod</code>, esqueleto de diretórios, compose de desenvolvimento, SQLite com migrations
+            embutidas, healthcheck. Inclui instalar Go e Node na máquina de desenvolvimento — hoje só há Python 3.12
+            e Docker 29.1.3.
+          </p>
+        </div>
+      </div>
+
+      <div class="phase">
+        <span class="pnum">01</span>
+        <div class="pbody">
+          <p class="ptitle">Engine de labs <span class="badge">v1</span></p>
+          <p class="ptext">
+            Parser do YAML, provisioner (cria redes → containers → conecta → inicia), destruição idempotente, esquema
+            de labels, reconciler e stream de eventos. Testável por CLI, antes de existir qualquer UI.
+          </p>
+        </div>
+      </div>
+
+      <div class="phase">
+        <span class="pnum">02</span>
+        <div class="pbody">
+          <p class="ptitle">API e identidade <span class="badge">v1</span></p>
+          <p class="ptext">
+            Contas, convites por link, sessões, chaves SSH, papéis instrutor/aluno e quotas — labs ativos, CPU,
+            memória, TTL. REST mais WebSocket de eventos.
+          </p>
+        </div>
+      </div>
+
+      <div class="phase">
+        <span class="pnum">03</span>
+        <div class="pbody">
+          <p class="ptitle">Painel <span class="badge">v1</span></p>
+          <p class="ptext">
+            Vite + TanStack + shadcn/ui. Catálogo, meus labs, ações de ciclo de vida, e a topologia interativa em
+            React Flow — o item de maior valor didático, e o que merece o maior cuidado de UX.
+          </p>
+        </div>
+      </div>
+
+      <div class="phase">
+        <span class="pnum">04</span>
+        <div class="pbody">
+          <p class="ptitle">Acesso <span class="badge">v1</span></p>
+          <p class="ptext">
+            <code>execstream</code>, terminal web e bastion SSH — nessa ordem: o terminal valida o caminho de exec e o
+            bastion o reusa. Gravação de sessão.
+          </p>
+        </div>
+      </div>
+
+      <div class="phase">
+        <span class="pnum">05</span>
+        <div class="pbody">
+          <p class="ptitle">Exposição <span class="badge">v1</span></p>
+          <p class="ptext">
+            Os três modos, mais a integração com o Traefik por file provider e o ACME DNS-01 com token Cloudflare. É
+            aqui que os subdomínios por lab passam a funcionar.
+          </p>
+        </div>
+      </div>
+
+      <div class="phase">
+        <span class="pnum">06</span>
+        <div class="pbody">
+          <p class="ptitle">Produção no VPS <span class="badge">v1</span></p>
+          <p class="ptext">
+            Compose de produção, registro wildcard, hardening completo, backup e rate limiting.
+          </p>
+        </div>
+      </div>
+
+      <div class="phase next">
+        <span class="pnum">07</span>
+        <div class="pbody">
+          <p class="ptitle">Observabilidade de rede <span class="badge badge-accent">próxima</span></p>
+          <p class="ptext">
+            Sidecar <code>tcpdump</code> anexável a qualquer rede pelo painel, gravando pcap em volume. Download
+            direto e um visualizador de fluxo — quem falou com quem, em que porta — sobre o mesmo dado. Transforma o
+            lab em material de análise de tráfego, que hoje exigiria Wireshark na máquina do aluno.
+          </p>
+        </div>
+      </div>
+
+      <div class="phase next">
+        <span class="pnum">08</span>
+        <div class="pbody">
+          <p class="ptitle">Snapshots e reset por ponto <span class="badge badge-accent">próxima</span></p>
+          <p class="ptext">
+            <code>docker commit</code> de um nó vira imagem marcada com o label do lab, e o aluno restaura aquele nó
+            sem destruir o lab inteiro. Habilita exercícios de "compare o antes e o depois" e encurta muito a
+            recuperação quando alguém quebra o ambiente no meio da aula.
+          </p>
+        </div>
+      </div>
+
+      <div class="phase next">
+        <span class="pnum">09</span>
+        <div class="pbody">
+          <p class="ptitle">Realismo de rede <span class="badge badge-accent">próxima</span></p>
+          <p class="ptext">
+            Shaping com <code>tc</code> por interface — latência, perda, banda — declarado no template, e suporte a
+            <code>macvlan</code> para nós que precisam de IP na LAN real. Aproxima os labs de cenários de campo em vez
+            de rede de laboratório perfeita.
+          </p>
+        </div>
+      </div>
+
+      <div class="phase next">
+        <span class="pnum">10</span>
+        <div class="pbody">
+          <p class="ptitle">Modo CTF <span class="badge badge-accent">próxima</span></p>
+          <p class="ptext">
+            Flags plantadas por nó na provisão, submissão pelo painel, scoreboard por turma e cronômetro. É a fase de
+            maior efeito sobre engajamento, e depende de identidade e quotas — que a v1 já entrega.
+          </p>
+        </div>
+      </div>
+
+      <div class="phase next">
+        <span class="pnum">11</span>
+        <div class="pbody">
+          <p class="ptitle">Transferência de arquivos <span class="badge badge-accent">próxima</span></p>
+          <p class="ptext">
+            Subsistema SFTP no bastion e upload/download pelo painel, reusando a mesma checagem de autorização do
+            <code>execstream</code>. Resolve a distribuição de binários, wordlists e artefatos de análise sem passar
+            por serviço externo.
+          </p>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">Fase 6</p>
+      <h2>Hardening do VPS</h2>
+    </div>
+
+    <div class="callout warn">
+      <p class="callout-label">O ponto sensível</p>
+      <p class="callout-body">
+        Você vai rodar containers <strong>propositalmente vulneráveis</strong> numa máquina com IP público. A
+        publicação de porta do Docker usa DNAT e <strong>passa por cima do ufw</strong> — as regras para tráfego de
+        lab precisam ir na cadeia <code>DOCKER-USER</code>. Um <code>ufw deny</code> ali dá falsa sensação de
+        segurança.
+      </p>
+    </div>
+
+    <ul class="plain">
+      <li>Regras em <code>DOCKER-USER</code> bloqueando tráfego das sub-redes de lab para faixas RFC1918 e para o IP do próprio host, exceto o necessário. Sem isso, um container comprometido enxerga os serviços internos do VPS.</li>
+      <li><code>no-new-privileges</code> e limites de CPU, memória e PIDs em todo container de lab.</li>
+      <li><code>NET_ADMIN</code> e <code>NET_RAW</code> só nos nós que o template declara.</li>
+      <li>Rate limiting e fail2ban no bastion.</li>
+      <li>Backup do volume SQLite e do <code>acme.json</code> do Traefik.</li>
+      <li>Token Cloudflare com escopo mínimo: apenas <code>Zone:DNS:Edit</code> na zona usada.</li>
+    </ul>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">Aceite</p>
+      <h2>Verificação ponta a ponta</h2>
+      <p class="sec-note">Na ordem em que as fases entregam.</p>
+    </div>
+    <ol class="checks">
+      <li><strong>Engine.</strong> Subir <code>pivoting-basico</code> por CLI; <code>docker ps --filter label=cyberlab.managed=true</code> mostra os três nós; <code>docker network inspect cl-&lt;slug&gt;-interna</code> mostra <code>web</code> e <code>db</code> e não mostra <code>kali</code>. Destruir e confirmar que nada órfão sobra.</li>
+      <li><strong>Isolamento.</strong> De dentro do <code>db</code>, <code>ping 8.8.8.8</code> deve falhar; do <code>kali</code> (com <code>egress: true</code>) deve funcionar. De qualquer nó, alcançar um serviço do VPS deve falhar.</li>
+      <li><strong>Topologia.</strong> Arrastar <code>kali</code> para a rede <code>interna</code> no painel e confirmar por <code>docker network inspect</code> que a conexão existe e que <code>kali</code> passa a pingar <code>db</code>. Desconectar e confirmar que o ping para.</li>
+      <li><strong>Acesso.</strong> Abrir terminal web no <code>kali</code> e, em paralelo, <code>ssh -p 2222 &lt;slug&gt;-kali@labs.dominio.com</code>: os dois caem no mesmo container. Tentar acessar o lab de outro aluno pelo bastion e confirmar a recusa.</li>
+      <li><strong>Exposição.</strong> Expor a 80 do <code>web</code> como HTTP — <code>curl -I https://dvwa-&lt;slug&gt;.labs.dominio.com</code> retorna 200 com certificado válido. Expor uma porta TCP por sidecar e conferir que o alvo <em>não</em> reiniciou (<code>docker inspect -f '{{.State.StartedAt}}'</code> inalterado). Repetir no modo recriar e confirmar o binding em <code>docker port</code>.</li>
+      <li><strong>Multi-instância.</strong> Subir o mesmo template para dois alunos: sub-redes distintas, nenhuma colisão de porta de host, e um lab não alcança o outro.</li>
+      <li><strong>Resiliência.</strong> <code>docker restart cyberlabd</code> com labs no ar — o painel reconstrói o estado inteiro a partir das labels, sem derrubar nada.</li>
+    </ol>
+  </section>
+
+  <hr class="rule" />
+
+  <footer>
+    <p class="foot-text">
+      Plano de arquitetura CyberLab · fases 0–6 compõem a v1; fases 7–11 são incrementos sem retrabalho.
+    </p>
+  </footer>
+
+</div>

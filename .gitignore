@@ -1,0 +1,43 @@
+# Go
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+vendor/
+
+# Node / Vite
+node_modules/
+web/dist/
+web/.vite/
+*.tsbuildinfo
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+
+# Segredos e estado local — nunca versionar
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+acme.json
+deploy/traefik/dynamic/
+secrets/
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# Gravações de sessão e capturas de tráfego
+recordings/
+*.cast
+*.pcap
+*.pcapng
+
+# Editor / SO
+.DS_Store
+.idea/
+.vscode/
+*.swp
