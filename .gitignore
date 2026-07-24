@@ -17,6 +17,9 @@ pnpm-debug.log*
 yarn-error.log*
 
 # Segredos e estado local — nunca versionar
+# data/ guarda banco, chave de host do bastion e gravações de sessão: nada ali
+# pertence ao repositório.
+data/
 .env
 .env.*
 !.env.example
