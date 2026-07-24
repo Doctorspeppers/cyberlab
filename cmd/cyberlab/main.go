@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -23,6 +24,7 @@ import (
 	"github.com/Doctorspeppers/cyberlab/internal/auth"
 	"github.com/Doctorspeppers/cyberlab/internal/config"
 	"github.com/Doctorspeppers/cyberlab/internal/dockerx"
+	"github.com/Doctorspeppers/cyberlab/internal/expose"
 	"github.com/Doctorspeppers/cyberlab/internal/lab"
 	"github.com/Doctorspeppers/cyberlab/internal/store"
 )
@@ -57,6 +59,11 @@ Labs:
   rm <slug>                       destrói o lab
   net connect <slug> <nó> <rede>
   net disconnect <slug> <nó> <rede>
+
+Exposição de portas:
+  expose ls <slug>
+  expose add <slug> <nó> <porta> [-modo sidecar|native|http] [-sub NOME]
+  expose rm <slug> <id>
   reap                            remove agora os labs expirados
 
 Ambiente:
@@ -98,6 +105,8 @@ func run() error {
 		return cmdRemove(ctx, os.Args[2:])
 	case "net":
 		return cmdNet(ctx, os.Args[2:])
+	case "expose":
+		return cmdExpose(ctx, os.Args[2:])
 	case "reap":
 		return cmdReap(ctx)
 	default:
@@ -112,6 +121,7 @@ type app struct {
 	store   *store.Store
 	docker  *dockerx.Client
 	manager *lab.Manager
+	exposer *expose.Manager
 	log     *slog.Logger
 }
 
@@ -162,6 +172,20 @@ func open(ctx context.Context, withDocker bool) (*app, error) {
 			Store:       st,
 			Log:         log,
 		}
+		a.exposer = &expose.Manager{
+			Docker:            dc,
+			Store:             st,
+			Labs:              a.manager,
+			Log:               log,
+			Prefix:            cfg.LabPrefix,
+			Domain:            cfg.Domain,
+			CertResolver:      cfg.TraefikCertResolver,
+			DynamicConfigPath: cfg.TraefikDynamicPath,
+			TraefikContainer:  cfg.TraefikContainer,
+			PortMin:           cfg.PortMin,
+			PortMax:           cfg.PortMax,
+		}
+		a.manager.AfterDestroy = a.exposer.CleanupLab
 	}
 
 	return a, nil
@@ -609,6 +633,88 @@ func cmdNet(ctx context.Context, args []string) error {
 		return fmt.Errorf("uso: cyberlab net connect|disconnect <slug> <nó> <rede>")
 	}
 	return nil
+}
+
+// cmdExpose publica e despublica portas de um lab.
+func cmdExpose(ctx context.Context, args []string) error {
+	if len(args) < 2 {
+		return errors.New("uso: cyberlab expose ls|add|rm ...")
+	}
+
+	a, err := open(ctx, true)
+	if err != nil {
+		return err
+	}
+	defer a.close()
+
+	l, err := a.store.GetLabBySlug(ctx, args[1])
+	if err != nil {
+		return labLookupError(args[1], err)
+	}
+
+	switch args[0] {
+	case "ls":
+		items, err := a.exposer.List(ctx, l.ID)
+		if err != nil {
+			return err
+		}
+		w := table("ID", "NÓ", "PORTA", "MODO", "ENDEREÇO")
+		for _, e := range items {
+			fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s\n", e.ID[:8], e.Node, e.Port, e.Mode, e.Address)
+		}
+		return w.Flush()
+
+	case "add":
+		pos, rest := splitLeadingPositionals(args[2:], 2)
+
+		fs := flag.NewFlagSet("expose add", flag.ContinueOnError)
+		mode := fs.String("modo", store.ExposeSidecar, "sidecar, native ou http")
+		sub := fs.String("sub", "", "subdomínio, só no modo http")
+		if err := fs.Parse(rest); err != nil {
+			return err
+		}
+		if len(pos) < 2 {
+			return errors.New("uso: cyberlab expose add <slug> <nó> <porta> [-modo M] [-sub N]")
+		}
+
+		port, err := strconv.Atoi(pos[1])
+		if err != nil {
+			return fmt.Errorf("porta %q não é um número", pos[1])
+		}
+
+		// A CLI age em nome do dono do lab.
+		res, err := a.exposer.Create(ctx, expose.Request{
+			LabID: l.ID, Slug: l.Slug, Node: pos[0], Port: port,
+			Mode: *mode, Subdomain: *sub, UserID: l.OwnerID,
+		})
+		if err != nil {
+			return err
+		}
+		fmt.Printf("exposto: %s\n", res.Address)
+		return nil
+
+	case "rm":
+		if len(args) < 3 {
+			return errors.New("uso: cyberlab expose rm <slug> <id>")
+		}
+		items, err := a.exposer.List(ctx, l.ID)
+		if err != nil {
+			return err
+		}
+		for _, e := range items {
+			if strings.HasPrefix(e.ID, args[2]) {
+				if err := a.exposer.Remove(ctx, e.ID); err != nil {
+					return err
+				}
+				fmt.Printf("exposição removida: %s:%d (%s)\n", e.Node, e.Port, e.Mode)
+				return nil
+			}
+		}
+		return fmt.Errorf("exposição %q não existe neste lab", args[2])
+
+	default:
+		return fmt.Errorf("subcomando de expose desconhecido: %s", args[0])
+	}
 }
 
 func cmdReap(ctx context.Context) error {

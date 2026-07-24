@@ -16,6 +16,7 @@ import (
 	"github.com/Doctorspeppers/cyberlab/internal/config"
 	"github.com/Doctorspeppers/cyberlab/internal/dockerx"
 	"github.com/Doctorspeppers/cyberlab/internal/execstream"
+	"github.com/Doctorspeppers/cyberlab/internal/expose"
 	"github.com/Doctorspeppers/cyberlab/internal/lab"
 	"github.com/Doctorspeppers/cyberlab/internal/store"
 )
@@ -94,12 +95,35 @@ func run(log *slog.Logger) error {
 
 	streamer := &execstream.Streamer{Docker: dc, Store: st, Manager: manager, Log: log}
 
+	exposer := &expose.Manager{
+		Docker:            dc,
+		Store:             st,
+		Labs:              manager,
+		Log:               log,
+		Prefix:            cfg.LabPrefix,
+		Domain:            cfg.Domain,
+		CertResolver:      cfg.TraefikCertResolver,
+		DynamicConfigPath: cfg.TraefikDynamicPath,
+		TraefikContainer:  cfg.TraefikContainer,
+		PortMin:           cfg.PortMin,
+		PortMax:           cfg.PortMax,
+	}
+
+	manager.AfterDestroy = exposer.CleanupLab
+
+	// Regenera o roteamento a partir do que sobreviveu ao restart; sem isso,
+	// exposições HTTP existentes ficariam sem rota até serem recriadas.
+	if err := exposer.Sync(ctx); err != nil {
+		log.Error("sincronizar configuração do Traefik", "error", err)
+	}
+
 	srv := &api.Server{
 		Store:         st,
 		Docker:        dc,
 		Manager:       manager,
 		Reconciler:    reconciler,
 		Exec:          streamer,
+		Expose:        exposer,
 		Log:           log,
 		Version:       version,
 		BaseURL:       cfg.BaseURL,

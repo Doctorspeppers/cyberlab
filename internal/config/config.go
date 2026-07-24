@@ -45,6 +45,26 @@ type Config struct {
 	// aviso que um ataque de interceptação produziria.
 	SSHHostKey string
 
+	// Domain é o domínio base dos labs, ex. labs.exemplo.com. Exige um
+	// registro A wildcard apontando para o servidor.
+	Domain string
+
+	// TraefikDynamicPath é o arquivo de configuração dinâmica que o Traefik
+	// observa. Vazio desliga o modo de exposição HTTP.
+	TraefikDynamicPath string
+
+	// TraefikCertResolver é o resolvedor ACME configurado no Traefik.
+	TraefikCertResolver string
+
+	// TraefikContainer é o nome do container do Traefik, conectado à rede de
+	// borda de cada lab que exponha HTTP.
+	TraefikContainer string
+
+	// PortMin e PortMax delimitam a faixa de portas de host usada pelos modos
+	// TCP. Faixa dedicada mantém previsível o que liberar no firewall.
+	PortMin int
+	PortMax int
+
 	// ShutdownTimeout é quanto o servidor espera as conexões em voo
 	// terminarem antes de fechar à força.
 	ShutdownTimeout time.Duration
@@ -53,16 +73,23 @@ type Config struct {
 // Load lê a configuração do ambiente, aplicando padrões de desenvolvimento.
 func Load() (Config, error) {
 	c := Config{
-		Addr:            env("CYBERLAB_ADDR", "127.0.0.1:8080"),
-		DBPath:          env("CYBERLAB_DB", "./data/cyberlab.db"),
-		DockerHost:      os.Getenv("CYBERLAB_DOCKER_HOST"),
-		LabPrefix:       env("CYBERLAB_PREFIX", "cl"),
-		TemplatesDir:    env("CYBERLAB_TEMPLATES", "./templates"),
-		BaseURL:         env("CYBERLAB_BASE_URL", "http://127.0.0.1:8080"),
-		SecureCookies:   os.Getenv("CYBERLAB_SECURE_COOKIES") == "true",
-		SSHAddr:         env("CYBERLAB_SSH_ADDR", "0.0.0.0:2222"),
-		SSHHostKey:      env("CYBERLAB_SSH_HOSTKEY", "./data/ssh_host_ed25519_key"),
-		ShutdownTimeout: 15 * time.Second,
+		Addr:          env("CYBERLAB_ADDR", "127.0.0.1:8080"),
+		DBPath:        env("CYBERLAB_DB", "./data/cyberlab.db"),
+		DockerHost:    os.Getenv("CYBERLAB_DOCKER_HOST"),
+		LabPrefix:     env("CYBERLAB_PREFIX", "cl"),
+		TemplatesDir:  env("CYBERLAB_TEMPLATES", "./templates"),
+		BaseURL:       env("CYBERLAB_BASE_URL", "http://127.0.0.1:8080"),
+		SecureCookies: os.Getenv("CYBERLAB_SECURE_COOKIES") == "true",
+		SSHAddr:       env("CYBERLAB_SSH_ADDR", "0.0.0.0:2222"),
+		SSHHostKey:    env("CYBERLAB_SSH_HOSTKEY", "./data/ssh_host_ed25519_key"),
+
+		Domain:              os.Getenv("CYBERLAB_DOMAIN"),
+		TraefikDynamicPath:  os.Getenv("CYBERLAB_TRAEFIK_DYNAMIC"),
+		TraefikCertResolver: env("CYBERLAB_TRAEFIK_RESOLVER", "cloudflare"),
+		TraefikContainer:    env("CYBERLAB_TRAEFIK_CONTAINER", "traefik"),
+		PortMin:             30000,
+		PortMax:             32000,
+		ShutdownTimeout:     15 * time.Second,
 	}
 
 	if v := os.Getenv("CYBERLAB_SHUTDOWN_TIMEOUT"); v != "" {
@@ -71,6 +98,22 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("CYBERLAB_SHUTDOWN_TIMEOUT deve ser um número de segundos, recebido %q", v)
 		}
 		c.ShutdownTimeout = time.Duration(secs) * time.Second
+	}
+
+	for _, p := range []struct {
+		key string
+		dst *int
+	}{{"CYBERLAB_PORT_MIN", &c.PortMin}, {"CYBERLAB_PORT_MAX", &c.PortMax}} {
+		if v := os.Getenv(p.key); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 || n > 65535 {
+				return Config{}, fmt.Errorf("%s deve ser uma porta válida, recebido %q", p.key, v)
+			}
+			*p.dst = n
+		}
+	}
+	if c.PortMax < c.PortMin {
+		return Config{}, fmt.Errorf("CYBERLAB_PORT_MAX (%d) não pode ser menor que CYBERLAB_PORT_MIN (%d)", c.PortMax, c.PortMin)
 	}
 
 	if c.LabPrefix == "" {

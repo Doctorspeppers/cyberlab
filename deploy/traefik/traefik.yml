@@ -1,0 +1,59 @@
+# Configuração estática do Traefik.
+#
+# A configuração dinâmica — as rotas de cada lab — não fica aqui: o cyberlabd
+# escreve /etc/traefik/dynamic/cyberlab.yml e o Traefik observa o diretório.
+#
+# O Traefik NÃO recebe o socket do Docker. É de propósito: o socket equivale a
+# root no host, e o provider de arquivo entrega o mesmo resultado sem essa
+# superfície de ataque. Como efeito colateral bom, as rotas ficam auditáveis
+# num arquivo em vez de espalhadas em labels.
+
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      # Nada trafega em texto puro: labs propositalmente vulneráveis já são
+      # risco suficiente sem somar credenciais em claro.
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+
+  websecure:
+    address: ":443"
+    http:
+      tls:
+        certResolver: cloudflare
+
+providers:
+  file:
+    directory: /etc/traefik/dynamic
+    watch: true
+
+certificatesResolvers:
+  cloudflare:
+    acme:
+      email: "${ACME_EMAIL}"
+      storage: /acme/acme.json
+      # DNS-01, e não HTTP-01, porque só ele emite certificado wildcard.
+      # Com *.labs.exemplo.com um lab novo não precisa de nenhum registro DNS
+      # próprio: propagação zero na hora de subir um cenário em aula.
+      dnsChallenge:
+        provider: cloudflare
+        resolvers:
+          - "1.1.1.1:53"
+          - "8.8.8.8:53"
+
+log:
+  level: INFO
+
+accessLog:
+  filters:
+    statusCodes:
+      - "400-499"
+      - "500-599"

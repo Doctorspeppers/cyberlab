@@ -21,6 +21,14 @@ type Manager struct {
 	Provisioner *Provisioner
 	Store       *store.Store
 	Log         *slog.Logger
+
+	// AfterDestroy roda depois de o lab sair do Docker, para limpezas que
+	// este pacote não pode fazer sozinho — hoje, o registro de exposições e a
+	// configuração do Traefik.
+	//
+	// É um gancho, e não uma dependência direta, porque o pacote de exposição
+	// já depende deste: chamá-lo daqui fecharia um ciclo de importação.
+	AfterDestroy func(ctx context.Context, labID string) error
 }
 
 // Create provisiona um lab para um usuário, respeitando a quota dele.
@@ -89,6 +97,14 @@ func (m *Manager) Destroy(ctx context.Context, labID string) error {
 			m.Log.Error("falha ao registrar erro de destruição", "lab", labID, "error", sErr)
 		}
 		return err
+	}
+
+	if m.AfterDestroy != nil {
+		// Uma falha aqui deixa lixo de configuração, não containers no ar;
+		// registrar e seguir é melhor que abortar a destruição pela metade.
+		if err := m.AfterDestroy(ctx, labID); err != nil {
+			m.Log.Error("limpeza pós-destruição", "lab", labID, "error", err)
+		}
 	}
 
 	return m.Store.MarkDestroyed(ctx, labID)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -141,15 +142,32 @@ func (p *Provisioner) createNetworks(
 
 	for _, n := range t.Networks {
 		labels := dockerx.BaseLabels(labID, slug, ownerID, t.Name, dockerx.RoleNode)
-		id, err := p.Docker.CreateNetwork(ctx, dockerx.NetworkSpec{
+		spec := dockerx.NetworkSpec{
 			Name:     namer.Network(n.Name),
 			Subnet:   n.Subnet,
 			Internal: n.Internal,
 			Labels:   labels,
-		})
+		}
+
+		id, err := p.Docker.CreateNetwork(ctx, spec)
+
+		// A sub-rede do template é preferência, não exigência. Sem isso, dois
+		// alunos não conseguiriam subir o mesmo cenário ao mesmo tempo: a
+		// segunda instância colidiria com a primeira, e multi-instância é
+		// justamente o ponto da plataforma.
+		//
+		// O IP previsível é bom para a aula, então tentamos honrá-lo; quando
+		// não dá, o Docker escolhe e o lab sobe do mesmo jeito.
+		if err != nil && spec.Subnet != "" && isSubnetConflict(err) {
+			log.Info("sub-rede do template já está em uso; deixando o Docker escolher",
+				"network", n.Name, "subnet", spec.Subnet)
+			spec.Subnet = ""
+			id, err = p.Docker.CreateNetwork(ctx, spec)
+		}
 		if err != nil {
 			return nil, err
 		}
+
 		networks[n.Name] = id
 		log.Debug("rede criada", "network", n.Name, "internal", n.Internal)
 	}
@@ -270,6 +288,15 @@ func (p *Provisioner) Destroy(ctx context.Context, labID string) error {
 		return fmt.Errorf("destruir lab %s: %w", labID, errors.Join(errs...))
 	}
 	return nil
+}
+
+// isSubnetConflict reconhece a recusa do daemon quando a faixa pedida já está
+// alocada. O Docker não expõe um código para este caso, só a mensagem.
+func isSubnetConflict(err error) bool {
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "pool overlaps") ||
+		strings.Contains(msg, "overlaps with other one") ||
+		strings.Contains(msg, "invalid pool request")
 }
 
 func envSlice(env map[string]string) []string {

@@ -61,6 +61,19 @@ export interface Topology {
   networks: NetworkState[];
 }
 
+export type ExposeMode = "http" | "sidecar" | "native";
+
+export interface Exposure {
+  id: string;
+  node: string;
+  port: number;
+  mode: ExposeMode;
+  address: string;
+  host_port?: number;
+  subdomain?: string;
+  created_at: string;
+}
+
 export interface SSHKey {
   id: string;
   label: string;
@@ -159,6 +172,17 @@ export const api = {
       method: "POST",
       json: { node, network },
     }),
+
+  listExposures: (slug: string) => request<Exposure[]>(`/api/labs/${slug}/exposures`),
+
+  createExposure: (slug: string, node: string, port: number, mode: ExposeMode, subdomain?: string) =>
+    request<Exposure>(`/api/labs/${slug}/exposures`, {
+      method: "POST",
+      json: subdomain ? { node, port, mode, subdomain } : { node, port, mode },
+    }),
+
+  deleteExposure: (slug: string, id: string) =>
+    request<void>(`/api/labs/${slug}/exposures/${id}`, { method: "DELETE" }),
 
   listSSHKeys: () => request<SSHKey[]>("/api/ssh-keys"),
 

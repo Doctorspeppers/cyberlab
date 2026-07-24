@@ -271,6 +271,29 @@ run_e2e() {
   step "Listagem"
   "$CLI" ls || fail "ls falhou"
 
+  step "Dois alunos com o mesmo cenário ao mesmo tempo"
+  # O template declara sub-redes fixas. Se elas fossem exigência e não
+  # preferência, a segunda instância colidiria e multi-instância — que é o
+  # ponto da plataforma — não funcionaria.
+  "$CLI" user add segundo@local -papel student >/dev/null 2>&1
+  local out2 slug2
+  out2=$("$CLI" up "$TEMPLATE" -dono segundo@local 2>&1)
+  slug2=$(printf '%s\n' "$out2" | sed -n 's/^lab \([a-z0-9]\{6\}\) pronto.*/\1/p' | head -1)
+  if [[ -z "$slug2" ]]; then
+    fail "a segunda instância do mesmo template não subiu: $(tail -2 <<<"$out2")"
+  else
+    ok "segunda instância no ar ($slug2), com sub-rede escolhida pelo Docker"
+    # E os dois labs não podem se enxergar.
+    local ip1
+    ip1=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$(cname "$slug" app)" | awk '{print $1}')
+    if [[ -n "$ip1" ]] && in_node "$slug2" app ping -c1 -W2 "$ip1" >/dev/null 2>&1; then
+      fail "o lab $slug2 alcançou o lab $slug — os labs não estão isolados entre si"
+    else
+      ok "um lab não alcança o outro"
+    fi
+    "$CLI" rm "$slug2" >/dev/null 2>&1
+  fi
+
   step "Destruindo o lab"
   if ! "$CLI" rm "$slug"; then
     fail "rm falhou"
@@ -622,6 +645,167 @@ run_ssh() {
   return 0
 }
 
+# ----------------------------------------------------------------- exposição
+
+run_expose() {
+  [[ -x "$CLI" ]] || die "o binário $CLI não existe — rode a etapa de build primeiro"
+
+  step "Preparando ambiente de exposição"
+  cleanup_leftovers
+  mkdir -p ./data
+  "$CLI" user add expo@local -papel instructor >/dev/null
+
+  local out slug
+  out=$("$CLI" up redes-basico -dono expo@local 2>&1)
+  slug=$(printf '%s\n' "$out" | sed -n 's/^lab \([a-z0-9]\{6\}\) pronto.*/\1/p' | head -1)
+  if [[ -z "$slug" ]]; then
+    fail "não consegui provisionar o lab para o teste de exposição"
+    return 1
+  fi
+  trap '"$CLI" rm "'"$slug"'" >/dev/null 2>&1; cleanup_leftovers' EXIT
+  ok "lab $slug provisionado"
+
+  # Sobe um servidor HTTP mínimo dentro do nó, para ter o que expor.
+  #
+  # O busybox do alpine 3.22 não traz o applet httpd, então o laço com nc faz
+  # o papel: responde uma requisição por vez e volta a escutar.
+  docker exec -d "$(cname "$slug" app)" sh -c \
+    'while true; do printf "HTTP/1.1 200 OK\r\nContent-Length: 12\r\nConnection: close\r\n\r\nCYBERLAB-OK\n" | nc -l -p 8080; done' 2>/dev/null
+  sleep 1
+  if in_node "$slug" app wget -qO- http://127.0.0.1:8080/ 2>/dev/null | grep -q CYBERLAB-OK; then
+    ok "servidor de teste no ar dentro do nó"
+  else
+    fail "não consegui subir o servidor de teste dentro do nó"
+    return 1
+  fi
+
+  step "Modo sidecar: publica sem derrubar o container"
+  local started_before started_after addr host_port
+  started_before=$(docker inspect -f '{{.State.StartedAt}}' "$(cname "$slug" app)")
+
+  addr=$("$CLI" expose add "$slug" app 8080 -modo sidecar 2>&1 | sed -n 's/^exposto: //p')
+  if [[ -z "$addr" ]]; then
+    fail "expose add no modo sidecar falhou"
+  else
+    ok "exposto em $addr"
+    host_port="${addr##*:}"
+    sleep 1
+    if curl -sS --max-time 5 "http://127.0.0.1:${host_port}/" 2>/dev/null | grep -q CYBERLAB-OK; then
+      ok "a porta publicada responde de fora do lab"
+    else
+      fail "a porta publicada não respondeu"
+    fi
+
+    started_after=$(docker inspect -f '{{.State.StartedAt}}' "$(cname "$slug" app)")
+    if [[ "$started_before" == "$started_after" ]]; then
+      ok "o container alvo NÃO foi recriado"
+    else
+      fail "o container foi recriado, o que o modo sidecar deveria evitar"
+    fi
+
+    local proxies
+    proxies=$(docker ps -q --filter "label=cyberlab.role=sidecar" --filter "label=cyberlab.lab.slug=$slug" | wc -l)
+    [[ "$proxies" -eq 1 ]] && ok "um container de proxy no ar" || fail "esperava 1 proxy, encontrei $proxies"
+  fi
+
+  step "Remoção do sidecar"
+  local eid
+  eid=$("$CLI" expose ls "$slug" | awk 'NR==2 {print $1}')
+  if [[ -n "$eid" ]] && "$CLI" expose rm "$slug" "$eid" >/dev/null 2>&1; then
+    sleep 1
+    if curl -sS --max-time 3 "http://127.0.0.1:${host_port}/" >/dev/null 2>&1; then
+      fail "a porta continuou respondendo depois de remover a exposição"
+    else
+      ok "a porta parou de responder"
+    fi
+    local left
+    left=$(docker ps -aq --filter "label=cyberlab.role=sidecar" --filter "label=cyberlab.lab.slug=$slug" | wc -l)
+    [[ "$left" -eq 0 ]] && ok "o proxy foi removido" || fail "sobrou $left proxy"
+  else
+    fail "expose rm falhou"
+  fi
+
+  step "Modo native: binding real, ao custo de recriar"
+  started_before=$(docker inspect -f '{{.State.StartedAt}}' "$(cname "$slug" app)")
+  addr=$("$CLI" expose add "$slug" app 8080 -modo native 2>&1 | sed -n 's/^exposto: //p')
+  if [[ -z "$addr" ]]; then
+    fail "expose add no modo native falhou"
+  else
+    host_port="${addr##*:}"
+    ok "exposto em $addr"
+
+    started_after=$(docker inspect -f '{{.State.StartedAt}}' "$(cname "$slug" app)")
+    if [[ "$started_before" != "$started_after" ]]; then
+      ok "o container foi recriado, como o modo native exige"
+    else
+      fail "o container não foi recriado; o binding nativo não pode ter sido aplicado"
+    fi
+
+    if docker port "$(cname "$slug" app)" 2>/dev/null | grep -q "$host_port"; then
+      ok "docker port mostra o binding nativo"
+    else
+      fail "o binding não aparece em docker port"
+    fi
+
+    # A recriação precisa preservar as redes e os apelidos de DNS, senão o
+    # lab quebra em silêncio.
+    if reaches "$slug" app interno && reaches "$slug" app externo; then
+      ok "as duas redes e os apelidos de DNS sobreviveram à recriação"
+    else
+      fail "a recriação perdeu conexão de rede ou apelido de DNS"
+    fi
+  fi
+
+  step "Remoção da exposição nativa"
+  eid=$("$CLI" expose ls "$slug" | awk 'NR==2 {print $1}')
+  if [[ -n "$eid" ]] && "$CLI" expose rm "$slug" "$eid" >/dev/null 2>&1; then
+    if docker port "$(cname "$slug" app)" 2>/dev/null | grep -q "$host_port"; then
+      fail "o binding continuou depois de remover a exposição"
+    else
+      ok "o binding sumiu"
+    fi
+  else
+    fail "expose rm falhou no modo native"
+  fi
+
+  step "Modo http exige Traefik configurado"
+  # Sem CYBERLAB_TRAEFIK_DYNAMIC, o modo http tem de recusar em vez de
+  # registrar uma exposição que não rotearia nada.
+  # Captura antes de filtrar: com pipefail, `cmd | grep` devolveria o status
+  # do cmd, que aqui falha de propósito.
+  local http_err
+  http_err=$("$CLI" expose add "$slug" app 8080 -modo http 2>&1)
+  if grep -qi "traefik" <<<"$http_err"; then
+    ok "o modo http é recusado com explicação quando o Traefik não está configurado"
+  else
+    fail "o modo http não avisou que falta configuração: $http_err"
+  fi
+
+  step "Configuração dinâmica do Traefik é gerada"
+  local dyn
+  dyn=$(mktemp -d)/dynamic.yml
+  CYBERLAB_TRAEFIK_DYNAMIC="$dyn" CYBERLAB_DOMAIN="labs.teste.local" \
+    "$CLI" expose add "$slug" app 8080 -modo http -sub site >/dev/null 2>&1
+  if [[ -f "$dyn" ]] && grep -q "site-${slug}.labs.teste.local" "$dyn"; then
+    ok "o arquivo do Traefik contém a regra Host do lab"
+    grep -q "http://${CYBERLAB_PREFIX}-${slug}-app:8080" "$dyn" &&
+      ok "o serviço aponta para o container certo" ||
+      fail "o serviço não aponta para o container esperado"
+  else
+    fail "a configuração do Traefik não foi gerada: $(head -c 200 "$dyn" 2>/dev/null)"
+  fi
+
+  step "Destruir o lab limpa as exposições"
+  "$CLI" rm "$slug" >/dev/null 2>&1
+  local left_all
+  left_all=$(docker ps -aq --filter "label=cyberlab.lab.slug=$slug" | wc -l)
+  [[ "$left_all" -eq 0 ]] && ok "nenhum container do lab sobrou" || fail "$left_all container(s) órfão(s)"
+
+  trap - EXIT
+  cleanup_leftovers
+  return 0
+}
+
 # ------------------------------------------------------------------------ main
 
 MODE="${1:-all}"
@@ -633,8 +817,9 @@ case "$MODE" in
   e2e)   run_e2e ;;
   api)   run_api ;;
   ssh)   run_ssh ;;
-  all)   run_build && run_e2e && run_api && run_ssh ;;
-  *)     die "modo desconhecido: $MODE (use build, e2e, api, ssh ou all)" ;;
+  expose) run_expose ;;
+  all)   run_build && run_e2e && run_api && run_ssh && run_expose ;;
+  *)     die "modo desconhecido: $MODE (use build, e2e, api, ssh, expose ou all)" ;;
 esac
 
 printf '\n%s' "$BOLD"

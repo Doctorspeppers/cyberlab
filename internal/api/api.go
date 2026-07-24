@@ -14,6 +14,7 @@ import (
 
 	"github.com/Doctorspeppers/cyberlab/internal/dockerx"
 	"github.com/Doctorspeppers/cyberlab/internal/execstream"
+	"github.com/Doctorspeppers/cyberlab/internal/expose"
 	"github.com/Doctorspeppers/cyberlab/internal/lab"
 	"github.com/Doctorspeppers/cyberlab/internal/store"
 	"github.com/Doctorspeppers/cyberlab/web"
@@ -26,6 +27,7 @@ type Server struct {
 	Manager    *lab.Manager
 	Reconciler *lab.Reconciler
 	Exec       *execstream.Streamer
+	Expose     *expose.Manager
 	Log        *slog.Logger
 
 	// Version é a versão do binário, reportada pelo /healthz.
@@ -82,6 +84,10 @@ func (s *Server) Routes() http.Handler {
 				r.Delete("/labs/{slug}", s.handleDeleteLab)
 				r.Post("/labs/{slug}/connect", s.handleNetworkOp(true))
 				r.Post("/labs/{slug}/disconnect", s.handleNetworkOp(false))
+
+				r.Get("/labs/{slug}/exposures", s.handleListExposures)
+				r.Post("/labs/{slug}/exposures", s.handleCreateExposure)
+				r.Delete("/labs/{slug}/exposures/{id}", s.handleDeleteExposure)
 
 				r.Group(func(r chi.Router) {
 					r.Use(s.requireInstructor)

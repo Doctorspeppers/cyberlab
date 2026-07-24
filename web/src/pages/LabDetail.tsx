@@ -5,6 +5,7 @@ import { ArrowLeft, Trash2, RefreshCw, Info, SquareTerminal as TerminalIcon } fr
 import { api, subscribeToEvents } from "@/lib/api";
 import { TopologyGraph } from "@/components/Topology";
 import { ContainerTerminal } from "@/components/Terminal";
+import { Exposures } from "@/components/Exposures";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, Badge, Separator, Spinner } from "@/components/ui/primitives";
@@ -156,6 +157,8 @@ export function LabDetailPage() {
           </CardContent>
         </Card>
       )}
+
+      <Exposures slug={slug} topology={top} />
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
