@@ -6,7 +6,35 @@ O instrutor escolhe um template do catálogo e cada aluno recebe, em segundos, u
 
 ## Estado atual
 
-**Planejamento.** Nenhum código de implementação ainda. Este repositório contém a arquitetura fechada e o registro das decisões; a construção começa pela fase 0.
+**Fase 0 concluída** — fundação de pé: módulo Go, configuração por ambiente, SQLite com migrations embutidas, cliente Docker e healthcheck, empacotados em imagem e compose de desenvolvimento.
+
+Próxima: **fase 1**, a engine de labs (parser de template, provisioner, reconciler).
+
+## Como rodar
+
+Requer Go 1.26+ e Docker com o usuário no grupo `docker`.
+
+```bash
+cp .env.example .env          # ajuste DOCKER_GID se necessário
+make run                      # sobe direto, sem container
+curl -s localhost:8080/healthz
+```
+
+Ou pelo compose, que é como roda em produção:
+
+```bash
+export DOCKER_GID=$(getent group docker | cut -d: -f3)
+docker compose up -d --build
+docker compose logs -f
+```
+
+O `/healthz` confirma as duas dependências duras — banco e daemon Docker — e devolve `503` se qualquer uma falhar:
+
+```json
+{"status":"ok","version":"dev","checks":{"database":"ok","docker":"ok"},"docker_version":"29.1.3"}
+```
+
+`make check` roda gofmt, `go vet` e os testes; é o que deve passar antes de qualquer commit. `make help` lista o resto.
 
 ## O que a plataforma faz
 

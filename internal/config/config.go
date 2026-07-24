@@ -1,0 +1,63 @@
+// Package config carrega a configuração do processo a partir do ambiente.
+package config
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"time"
+)
+
+// Config reúne tudo que o cyberlabd precisa saber para subir.
+type Config struct {
+	// Addr é o endereço de escuta da API. Padrão 127.0.0.1:8080 — ligar em
+	// 0.0.0.0 é decisão de deploy, feita pelo compose de produção.
+	Addr string
+
+	// DBPath é o arquivo SQLite. O diretório precisa existir.
+	DBPath string
+
+	// DockerHost sobrescreve o endpoint do daemon. Vazio usa a descoberta
+	// padrão do SDK (DOCKER_HOST, senão o socket unix).
+	DockerHost string
+
+	// LabPrefix prefixa todo container e rede criados, para não colidir com
+	// outros projetos que já rodem no mesmo host.
+	LabPrefix string
+
+	// ShutdownTimeout é quanto o servidor espera as conexões em voo
+	// terminarem antes de fechar à força.
+	ShutdownTimeout time.Duration
+}
+
+// Load lê a configuração do ambiente, aplicando padrões de desenvolvimento.
+func Load() (Config, error) {
+	c := Config{
+		Addr:            env("CYBERLAB_ADDR", "127.0.0.1:8080"),
+		DBPath:          env("CYBERLAB_DB", "./data/cyberlab.db"),
+		DockerHost:      os.Getenv("CYBERLAB_DOCKER_HOST"),
+		LabPrefix:       env("CYBERLAB_PREFIX", "cl"),
+		ShutdownTimeout: 15 * time.Second,
+	}
+
+	if v := os.Getenv("CYBERLAB_SHUTDOWN_TIMEOUT"); v != "" {
+		secs, err := strconv.Atoi(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("CYBERLAB_SHUTDOWN_TIMEOUT deve ser um número de segundos, recebido %q", v)
+		}
+		c.ShutdownTimeout = time.Duration(secs) * time.Second
+	}
+
+	if c.LabPrefix == "" {
+		return Config{}, fmt.Errorf("CYBERLAB_PREFIX não pode ser vazio: é ele que separa os objetos do CyberLab dos demais containers do host")
+	}
+
+	return c, nil
+}
+
+func env(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}

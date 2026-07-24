@@ -1,0 +1,41 @@
+# Compose de desenvolvimento. O Traefik e o bastion SSH entram nas fases 5 e 4;
+# aqui só o cyberlabd, para validar a fundação.
+#
+# O compose de produção fica em deploy/docker-compose.prod.yml.
+
+services:
+  cyberlabd:
+    build:
+      context: .
+      args:
+        VERSION: ${VERSION:-dev}
+    container_name: cyberlabd
+    restart: unless-stopped
+
+    # Só o cyberlabd recebe o socket. Ele equivale a root no host, então
+    # nenhum outro serviço da plataforma o monta — nem o Traefik.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - cyberlab-data:/data
+
+    # O socket pertence ao grupo docker do host. Sem isso o processo, que roda
+    # como usuário sem privilégio, não consegue abri-lo.
+    # Descubra o valor com:  getent group docker | cut -d: -f3
+    group_add:
+      - "${DOCKER_GID:-127}"
+
+    environment:
+      CYBERLAB_ADDR: 0.0.0.0:8080
+      CYBERLAB_DB: /data/cyberlab.db
+      CYBERLAB_PREFIX: ${CYBERLAB_PREFIX:-cl}
+
+    # Escuta apenas no loopback: expor na rede é decisão do compose de
+    # produção, atrás do Traefik.
+    ports:
+      - "127.0.0.1:8080:8080"
+
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  cyberlab-data:
