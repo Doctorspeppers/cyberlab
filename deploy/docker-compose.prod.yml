@@ -30,6 +30,13 @@ services:
       - traefik-dynamic:/etc/traefik/dynamic:ro
       - traefik-acme:/acme
 
+    # Precisa estar na mesma rede do painel para alcançá-lo pelo nome. Sem
+    # declarar isto, o Traefik cai na rede default do compose, o painel fica
+    # na edge, e o resultado é 502 — a rota existe mas não chega a lugar
+    # nenhum.
+    networks:
+      - edge
+
     security_opt:
       - no-new-privileges:true
 
