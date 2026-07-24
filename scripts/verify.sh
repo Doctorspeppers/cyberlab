@@ -283,6 +283,164 @@ run_e2e() {
   return 0
 }
 
+# ------------------------------------------------------------------- API HTTP
+
+API_PORT=8099
+API="http://127.0.0.1:${API_PORT}"
+COOKIES="$(mktemp)"
+COOKIES_ALUNO="$(mktemp)"
+
+# Chama a API e imprime o status na primeira linha, o corpo depois.
+call() {
+  local method="$1" path="$2" jar="$3" body="${4:-}"
+  if [[ -n "$body" ]]; then
+    curl -sS -o /tmp/cyberlab-api-body -w '%{http_code}' \
+      -X "$method" -H 'Content-Type: application/json' \
+      -b "$jar" -c "$jar" -d "$body" "${API}${path}"
+  else
+    curl -sS -o /tmp/cyberlab-api-body -w '%{http_code}' \
+      -X "$method" -b "$jar" -c "$jar" "${API}${path}"
+  fi
+}
+
+expect_status() {
+  local got="$1" want="$2" what="$3"
+  if [[ "$got" == "$want" ]]; then
+    ok "$what (HTTP $got)"
+  else
+    fail "$what: HTTP $got, esperado $want — $(head -c 200 /tmp/cyberlab-api-body)"
+  fi
+}
+
+run_api() {
+  [[ -x ./bin/cyberlabd ]] || die "o binário ./bin/cyberlabd não existe — rode a etapa de build primeiro"
+
+  step "Preparando ambiente da API"
+  cleanup_leftovers
+  mkdir -p ./data
+
+  "$CLI" user add instrutor@local -nome "Instrutor" -papel instructor >/dev/null
+  echo "senha-do-instrutor" | "$CLI" passwd instrutor@local >/dev/null
+  ok "instrutor criado com senha"
+
+  CYBERLAB_ADDR="127.0.0.1:${API_PORT}" ./bin/cyberlabd >/tmp/cyberlab-api.log 2>&1 &
+  API_PID=$!
+  trap 'kill $API_PID 2>/dev/null; rm -f "$COOKIES" "$COOKIES_ALUNO"; cleanup_leftovers' EXIT
+
+  local up=0
+  for _ in $(seq 1 40); do
+    curl -sf "${API}/healthz" >/dev/null 2>&1 && { up=1; break; }
+    sleep 0.25
+  done
+  if [[ "$up" -ne 1 ]]; then
+    fail "o cyberlabd não subiu — log:"
+    tail -20 /tmp/cyberlab-api.log
+    return 1
+  fi
+  ok "cyberlabd no ar"
+
+  step "Rotas protegidas exigem sessão"
+  expect_status "$(call GET /api/labs "$COOKIES")" 401 "GET /api/labs sem sessão é recusado"
+  expect_status "$(call GET /api/auth/me "$COOKIES")" 401 "GET /api/auth/me sem sessão é recusado"
+
+  step "Login"
+  expect_status "$(call POST /api/auth/login "$COOKIES" '{"email":"instrutor@local","password":"errada"}')" \
+    401 "senha errada é recusada"
+  expect_status "$(call POST /api/auth/login "$COOKIES" '{"email":"instrutor@local","password":"senha-do-instrutor"}')" \
+    200 "login do instrutor"
+  expect_status "$(call GET /api/auth/me "$COOKIES")" 200 "perfil acessível com sessão"
+
+  step "Catálogo pela API"
+  if [[ "$(call GET /api/templates "$COOKIES")" == "200" ]] && grep -q "redes-basico" /tmp/cyberlab-api-body; then
+    ok "GET /api/templates lista o catálogo"
+  else
+    fail "GET /api/templates não trouxe os templates"
+  fi
+
+  step "Convite e aceite"
+  local invite_token
+  if [[ "$(call POST /api/invites "$COOKIES" '{"email":"aluno@local","role":"student"}')" == "201" ]]; then
+    invite_token=$(python3 -c 'import json,sys;print(json.load(open("/tmp/cyberlab-api-body"))["token"])' 2>/dev/null)
+    [[ -n "$invite_token" ]] && ok "convite gerado" || fail "convite sem token no corpo"
+  else
+    fail "criar convite falhou"
+  fi
+
+  if [[ -n "${invite_token:-}" ]]; then
+    expect_status "$(call POST /api/invites/accept "$COOKIES_ALUNO" \
+      "{\"token\":\"${invite_token}\",\"password\":\"senha-do-aluno\",\"display_name\":\"Aluno\"}")" \
+      201 "aceite do convite cria a conta e autentica"
+    expect_status "$(call POST /api/invites/accept "$COOKIES_ALUNO" \
+      "{\"token\":\"${invite_token}\",\"password\":\"outra-senha-boa\"}")" \
+      404 "o mesmo convite não serve duas vezes"
+  fi
+
+  step "Aluno não faz o que é do instrutor"
+  expect_status "$(call POST /api/invites "$COOKIES_ALUNO" '{"email":"outro@local"}')" \
+    403 "aluno não cria convite"
+  expect_status "$(call GET /api/users "$COOKIES_ALUNO")" 403 "aluno não lista contas"
+
+  step "Ciclo de vida do lab pela API"
+  local slug
+  if [[ "$(call POST /api/labs "$COOKIES_ALUNO" '{"template":"redes-basico"}')" == "201" ]]; then
+    slug=$(python3 -c 'import json;print(json.load(open("/tmp/cyberlab-api-body"))["slug"])' 2>/dev/null)
+    ok "aluno provisionou o lab $slug"
+  else
+    fail "criar lab pela API falhou: $(head -c 200 /tmp/cyberlab-api-body)"
+    return 1
+  fi
+
+  expect_status "$(call GET "/api/labs/$slug" "$COOKIES_ALUNO")" 200 "aluno lê a topologia do próprio lab"
+
+  step "Isolamento entre alunos"
+  # O instrutor enxerga tudo; um segundo aluno não pode ver o lab alheio.
+  expect_status "$(call GET "/api/labs/$slug" "$COOKIES")" 200 "instrutor enxerga o lab do aluno"
+
+  local invite2 cookies_c
+  cookies_c="$(mktemp)"
+  if [[ "$(call POST /api/invites "$COOKIES" '{"email":"terceiro@local"}')" == "201" ]]; then
+    invite2=$(python3 -c 'import json;print(json.load(open("/tmp/cyberlab-api-body"))["token"])' 2>/dev/null)
+    call POST /api/invites/accept "$cookies_c" \
+      "{\"token\":\"${invite2}\",\"password\":\"senha-do-terceiro\"}" >/dev/null
+    # 404 e não 403: confirmar a existência já vazaria informação.
+    expect_status "$(call GET "/api/labs/$slug" "$cookies_c")" 404 "outro aluno não enxerga o lab alheio"
+    expect_status "$(call DELETE "/api/labs/$slug" "$cookies_c")" 404 "outro aluno não destrói o lab alheio"
+  fi
+  rm -f "$cookies_c"
+
+  step "Alterando a topologia pela API"
+  expect_status "$(call POST "/api/labs/$slug/connect" "$COOKIES_ALUNO" '{"node":"externo","network":"privada"}')" \
+    200 "connect via API"
+  if docker exec "$(cname "$slug" externo)" ping -c1 -W2 interno >/dev/null 2>&1; then
+    ok "a conexão feita pela API teve efeito real na rede"
+  else
+    fail "o connect pela API não mudou a conectividade"
+  fi
+  expect_status "$(call POST "/api/labs/$slug/disconnect" "$COOKIES_ALUNO" '{"node":"externo","network":"privada"}')" \
+    200 "disconnect via API"
+
+  step "Nó ou rede inexistente é erro do chamador"
+  expect_status "$(call POST "/api/labs/$slug/connect" "$COOKIES_ALUNO" '{"node":"fantasma","network":"privada"}')" \
+    400 "nó inexistente devolve 400"
+
+  step "Destruição pela API"
+  expect_status "$(call DELETE "/api/labs/$slug" "$COOKIES_ALUNO")" 204 "aluno destrói o próprio lab"
+  local left
+  left=$(docker ps -aq --filter "label=cyberlab.lab.slug=$slug" | wc -l)
+  [[ "$left" -eq 0 ]] && ok "nenhum container sobrou" || fail "$left container(s) órfão(s)"
+
+  step "Logout"
+  expect_status "$(call POST /api/auth/logout "$COOKIES_ALUNO")" 204 "logout"
+  expect_status "$(call GET /api/auth/me "$COOKIES_ALUNO")" 401 "a sessão morreu após o logout"
+
+  kill $API_PID 2>/dev/null
+  wait $API_PID 2>/dev/null
+  trap - EXIT
+  rm -f "$COOKIES" "$COOKIES_ALUNO"
+  cleanup_leftovers
+  return 0
+}
+
 # ------------------------------------------------------------------------ main
 
 MODE="${1:-all}"
@@ -292,8 +450,9 @@ check_prereqs
 case "$MODE" in
   build) run_build ;;
   e2e)   run_e2e ;;
-  all)   run_build && run_e2e ;;
-  *)     die "modo desconhecido: $MODE (use build, e2e ou all)" ;;
+  api)   run_api ;;
+  all)   run_build && run_e2e && run_api ;;
+  *)     die "modo desconhecido: $MODE (use build, e2e, api ou all)" ;;
 esac
 
 printf '\n%s' "$BOLD"

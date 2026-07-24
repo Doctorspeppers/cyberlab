@@ -5,6 +5,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -16,6 +17,9 @@ import (
 	"syscall"
 	"text/tabwriter"
 
+	"golang.org/x/term"
+
+	"github.com/Doctorspeppers/cyberlab/internal/auth"
 	"github.com/Doctorspeppers/cyberlab/internal/config"
 	"github.com/Doctorspeppers/cyberlab/internal/dockerx"
 	"github.com/Doctorspeppers/cyberlab/internal/lab"
@@ -40,6 +44,8 @@ Catálogo:
 Contas:
   user add <email> [-nome N] [-papel student|instructor] [-labs N]
   user ls
+  passwd <email>                  define a senha (use para o primeiro instrutor)
+  invite <email> [-papel P]       gera um link de convite
 
 Labs:
   ls                              lista os labs ativos
@@ -73,6 +79,10 @@ func run() error {
 		return cmdTemplates(ctx)
 	case "user":
 		return cmdUser(ctx, os.Args[2:])
+	case "passwd":
+		return cmdPasswd(ctx, os.Args[2:])
+	case "invite":
+		return cmdInvite(ctx, os.Args[2:])
 	case "ls":
 		return cmdList(ctx)
 	case "up":
@@ -234,6 +244,141 @@ func cmdUser(ctx context.Context, args []string) error {
 	default:
 		return fmt.Errorf("subcomando de user desconhecido: %s", args[0])
 	}
+}
+
+// cmdPasswd define a senha de uma conta. É o caminho de bootstrap: o primeiro
+// instrutor não tem quem o convide.
+func cmdPasswd(ctx context.Context, args []string) error {
+	if len(args) < 1 {
+		return errors.New("uso: cyberlab passwd <email>")
+	}
+
+	a, err := open(ctx, false)
+	if err != nil {
+		return err
+	}
+	defer a.close()
+
+	user, err := a.store.GetUserByEmail(ctx, args[0])
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return fmt.Errorf("usuário %s não existe", args[0])
+		}
+		return err
+	}
+
+	senha, err := lerSenha(user.Email)
+	if err != nil {
+		return err
+	}
+
+	hash, err := auth.HashPassword(senha)
+	if err != nil {
+		return err
+	}
+	if err := a.store.SetPasswordHash(ctx, user.ID, hash); err != nil {
+		return err
+	}
+
+	// Trocar a senha invalida o que já estava aberto — é o comportamento
+	// esperado de quem troca a senha justamente por suspeitar de acesso.
+	if err := a.store.DeleteUserSessions(ctx, user.ID); err != nil {
+		return err
+	}
+
+	fmt.Printf("senha definida para %s\n", user.Email)
+	return nil
+}
+
+// lerSenha pede a senha no terminal, com eco desligado e confirmação.
+//
+// Quando a entrada não é um terminal — script de provisionamento, pipe —, lê
+// uma linha do stdin. Sem isso, automatizar o bootstrap exigiria passar a
+// senha por argumento, onde ela ficaria visível no histórico e no ps.
+func lerSenha(email string) (string, error) {
+	if !term.IsTerminal(int(syscall.Stdin)) {
+		linha, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && linha == "" {
+			return "", fmt.Errorf("ler senha do stdin: %w", err)
+		}
+		return strings.TrimRight(linha, "\r\n"), nil
+	}
+
+	fmt.Fprintf(os.Stderr, "senha para %s: ", email)
+	pw, err := term.ReadPassword(int(syscall.Stdin))
+	fmt.Fprintln(os.Stderr)
+	if err != nil {
+		return "", fmt.Errorf("ler senha: %w", err)
+	}
+
+	fmt.Fprint(os.Stderr, "repita: ")
+	pw2, err := term.ReadPassword(int(syscall.Stdin))
+	fmt.Fprintln(os.Stderr)
+	if err != nil {
+		return "", fmt.Errorf("ler senha: %w", err)
+	}
+	if string(pw) != string(pw2) {
+		return "", errors.New("as senhas não conferem")
+	}
+	return string(pw), nil
+}
+
+// cmdInvite gera um link de convite.
+func cmdInvite(ctx context.Context, args []string) error {
+	pos, rest := splitLeadingPositionals(args, 1)
+
+	fs := flag.NewFlagSet("invite", flag.ContinueOnError)
+	role := fs.String("papel", store.RoleStudent, "student ou instructor")
+	if err := fs.Parse(rest); err != nil {
+		return err
+	}
+
+	email := ""
+	switch {
+	case len(pos) > 0:
+		email = pos[0]
+	case fs.NArg() > 0:
+		email = fs.Arg(0)
+	}
+	if email == "" {
+		return errors.New("uso: cyberlab invite <email> [-papel student|instructor]")
+	}
+
+	a, err := open(ctx, false)
+	if err != nil {
+		return err
+	}
+	defer a.close()
+
+	// O convite precisa de um autor; usa o primeiro instrutor cadastrado.
+	users, err := a.store.ListUsers(ctx)
+	if err != nil {
+		return err
+	}
+	author := ""
+	for _, u := range users {
+		if u.IsInstructor() {
+			author = u.ID
+			break
+		}
+	}
+	if author == "" {
+		return errors.New("não há instrutor cadastrado: crie um com `cyberlab user add <email> -papel instructor`")
+	}
+
+	token, hashed, err := auth.NewToken()
+	if err != nil {
+		return err
+	}
+	if err := a.store.CreateInvite(ctx, hashed, email, *role, author, store.InviteTTL); err != nil {
+		return err
+	}
+
+	base := strings.TrimSuffix(a.cfg.BaseURL, "/")
+	fmt.Printf("convite para %s (%s), válido por %d dias:\n\n  %s/convite?token=%s\n\n",
+		email, *role, int(store.InviteTTL.Hours()/24), base, token)
+	fmt.Println("O link aparece uma única vez — o banco guarda apenas o hash.")
+	return nil
 }
 
 func cmdUp(ctx context.Context, args []string) error {

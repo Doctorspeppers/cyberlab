@@ -38,7 +38,21 @@ func (r *Reaper) Run(ctx context.Context) error {
 			return nil
 		case <-ticker.C:
 			r.reapOnce(ctx)
+			r.purgeSessions(ctx)
 		}
+	}
+}
+
+// purgeSessions remove sessões vencidas. Elas já não autenticam ninguém — o
+// UserBySession filtra por validade — mas sem limpeza a tabela só cresce.
+func (r *Reaper) purgeSessions(ctx context.Context) {
+	n, err := r.Manager.Store.PurgeExpiredSessions(ctx)
+	if err != nil {
+		r.Log.Error("limpar sessões expiradas", "error", err)
+		return
+	}
+	if n > 0 {
+		r.Log.Info("sessões expiradas removidas", "count", n)
 	}
 }
 

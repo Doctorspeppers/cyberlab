@@ -92,11 +92,18 @@ func run(log *slog.Logger) error {
 	}()
 
 	srv := &api.Server{
-		Store:   st,
-		Docker:  dc,
-		Manager: manager,
-		Log:     log,
-		Version: version,
+		Store:         st,
+		Docker:        dc,
+		Manager:       manager,
+		Reconciler:    reconciler,
+		Log:           log,
+		Version:       version,
+		BaseURL:       cfg.BaseURL,
+		SecureCookies: cfg.SecureCookies,
+	}
+
+	if !cfg.SecureCookies {
+		log.Warn("cookies de sessão sem a flag Secure — aceitável em desenvolvimento, nunca em produção; ligue CYBERLAB_SECURE_COOKIES=true ao servir por HTTPS")
 	}
 
 	httpSrv := &http.Server{

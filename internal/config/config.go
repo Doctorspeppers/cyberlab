@@ -28,6 +28,14 @@ type Config struct {
 	// TemplatesDir é o diretório do catálogo de cenários.
 	TemplatesDir string
 
+	// BaseURL é a raiz pública do painel, usada nos links de convite.
+	BaseURL string
+
+	// SecureCookies marca os cookies de sessão como Secure. Precisa ficar
+	// ligado em produção e desligado em desenvolvimento sobre HTTP puro,
+	// senão o navegador descarta o cookie sem avisar.
+	SecureCookies bool
+
 	// ShutdownTimeout é quanto o servidor espera as conexões em voo
 	// terminarem antes de fechar à força.
 	ShutdownTimeout time.Duration
@@ -41,6 +49,8 @@ func Load() (Config, error) {
 		DockerHost:      os.Getenv("CYBERLAB_DOCKER_HOST"),
 		LabPrefix:       env("CYBERLAB_PREFIX", "cl"),
 		TemplatesDir:    env("CYBERLAB_TEMPLATES", "./templates"),
+		BaseURL:         env("CYBERLAB_BASE_URL", "http://127.0.0.1:8080"),
+		SecureCookies:   os.Getenv("CYBERLAB_SECURE_COOKIES") == "true",
 		ShutdownTimeout: 15 * time.Second,
 	}
 

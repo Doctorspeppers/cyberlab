@@ -118,6 +118,9 @@ func (s *Store) scanUser(row *sql.Row) (User, error) {
 	return u, nil
 }
 
+// newID gera o identificador de um registro novo.
+func newID() string { return uuid.NewString() }
+
 func nullable(s string) any {
 	if s == "" {
 		return nil

@@ -3,8 +3,10 @@ package api
 
 import (
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -17,14 +19,27 @@ import (
 
 // Server reúne as dependências dos handlers.
 type Server struct {
-	Store   *store.Store
-	Docker  *dockerx.Client
-	Manager *lab.Manager
-	Log     *slog.Logger
+	Store      *store.Store
+	Docker     *dockerx.Client
+	Manager    *lab.Manager
+	Reconciler *lab.Reconciler
+	Log        *slog.Logger
 
 	// Version é a versão do binário, reportada pelo /healthz.
 	Version string
+
+	// BaseURL é a raiz pública do painel, usada para montar links de convite.
+	BaseURL string
+
+	// SecureCookies marca os cookies como Secure. Deve ficar ligado em
+	// produção, onde tudo passa por HTTPS, e desligado em desenvolvimento
+	// sobre HTTP puro — senão o navegador descarta o cookie em silêncio.
+	SecureCookies bool
 }
+
+// maxBodyBytes limita o corpo das requisições. Nenhum payload legítimo desta
+// API chega perto disso, exceto chaves públicas, que são pequenas.
+const maxBodyBytes = 64 << 10
 
 // Routes monta o roteador com todas as rotas registradas.
 func (s *Server) Routes() http.Handler {
@@ -34,17 +49,69 @@ func (s *Server) Routes() http.Handler {
 	r.Use(middleware.RealIP)
 	r.Use(s.requestLogger)
 	r.Use(middleware.Recoverer)
-	r.Use(middleware.Timeout(30 * time.Second))
 
 	r.Get("/healthz", s.handleHealth)
 
-	// As demais rotas entram nas fases seguintes: identidade na fase 2,
-	// ciclo de vida de labs e WebSocket de eventos na fase 3.
+	r.Route("/api", func(r chi.Router) {
+		// O WebSocket fica fora do Timeout: é uma conexão longa por
+		// natureza, e cortá-la a cada 30s derrubaria a topologia ao vivo.
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.Timeout(30 * time.Second))
+
+			r.Post("/auth/login", s.handleLogin)
+			r.Post("/auth/logout", s.handleLogout)
+			r.Post("/invites/accept", s.handleAcceptInvite)
+
+			r.Group(func(r chi.Router) {
+				r.Use(s.requireAuth)
+
+				r.Get("/auth/me", s.handleMe)
+
+				r.Get("/ssh-keys", s.handleListSSHKeys)
+				r.Post("/ssh-keys", s.handleAddSSHKey)
+				r.Delete("/ssh-keys/{id}", s.handleDeleteSSHKey)
+
+				r.Get("/templates", s.handleListTemplates)
+
+				r.Get("/labs", s.handleListLabs)
+				r.Post("/labs", s.handleCreateLab)
+				r.Get("/labs/{slug}", s.handleGetLab)
+				r.Delete("/labs/{slug}", s.handleDeleteLab)
+				r.Post("/labs/{slug}/connect", s.handleNetworkOp(true))
+				r.Post("/labs/{slug}/disconnect", s.handleNetworkOp(false))
+
+				r.Group(func(r chi.Router) {
+					r.Use(s.requireInstructor)
+					r.Post("/invites", s.handleCreateInvite)
+					r.Get("/users", s.handleListUsers)
+				})
+			})
+		})
+
+		r.With(s.requireAuth).Get("/events", s.handleEvents)
+	})
+
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "rota não encontrada")
 	})
 
 	return r
+}
+
+// handleListUsers lista as contas. Restrito a instrutores.
+func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
+	users, err := s.Store.ListUsers(r.Context())
+	if err != nil {
+		s.Log.Error("listar usuários", "error", err)
+		writeError(w, http.StatusInternalServerError, "erro ao listar as contas")
+		return
+	}
+
+	out := make([]userView, 0, len(users))
+	for _, u := range users {
+		out = append(out, toUserView(u))
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // requestLogger registra cada requisição com método, rota, status e duração.
@@ -66,6 +133,41 @@ func (s *Server) requestLogger(next http.Handler) http.Handler {
 
 		next.ServeHTTP(ww, r)
 	})
+}
+
+// inviteURL monta o link que o instrutor entrega ao aluno.
+func (s *Server) inviteURL(token string) string {
+	base := strings.TrimSuffix(s.BaseURL, "/")
+	if base == "" {
+		base = "http://127.0.0.1:8080"
+	}
+	return base + "/convite?token=" + token
+}
+
+// pathParam devolve um parâmetro de rota.
+func pathParam(r *http.Request, name string) string {
+	return chi.URLParam(r, name)
+}
+
+// decodeJSON lê o corpo da requisição. Devolve false depois de já ter escrito
+// a resposta de erro, para o handler poder simplesmente retornar.
+func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+
+	if err := dec.Decode(dst); err != nil {
+		writeError(w, http.StatusBadRequest, "corpo da requisição inválido: "+err.Error())
+		return false
+	}
+	// Um segundo objeto JSON no mesmo corpo indica requisição malformada, e
+	// aceitar em silêncio esconderia o problema de quem está integrando.
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		writeError(w, http.StatusBadRequest, "envie um único objeto JSON")
+		return false
+	}
+	return true
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
