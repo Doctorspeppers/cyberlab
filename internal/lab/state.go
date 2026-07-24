@@ -1,0 +1,244 @@
+package lab
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/Doctorspeppers/cyberlab/internal/dockerx"
+)
+
+// Topology é o estado observado de um lab. É montada lendo o Docker, nunca o
+// banco: as labels são a fonte da verdade, então o que o painel mostra é
+// sempre o que existe de fato.
+type Topology struct {
+	LabID    string         `json:"lab_id"`
+	Slug     string         `json:"slug"`
+	Template string         `json:"template"`
+	OwnerID  string         `json:"owner_id"`
+	Nodes    []NodeState    `json:"nodes"`
+	Networks []NetworkState `json:"networks"`
+}
+
+// NodeState é um container do lab.
+type NodeState struct {
+	Name        string        `json:"name"`
+	ContainerID string        `json:"container_id"`
+	Image       string        `json:"image"`
+	State       string        `json:"state"`  // running, exited, created...
+	Status      string        `json:"status"` // texto legível vindo do Docker
+	Networks    []NodeNetwork `json:"networks"`
+}
+
+// NodeNetwork é a participação de um nó numa rede.
+type NodeNetwork struct {
+	Name string `json:"name"` // nome lógico, sem prefixo nem slug
+	IPv4 string `json:"ipv4"`
+}
+
+// NetworkState é uma rede do lab.
+type NetworkState struct {
+	Name     string   `json:"name"` // nome lógico
+	ID       string   `json:"id"`
+	Subnet   string   `json:"subnet"`
+	Internal bool     `json:"internal"`
+	Members  []string `json:"members"` // nomes dos nós conectados
+}
+
+// Inspect monta a topologia atual de um lab.
+func (p *Provisioner) Inspect(ctx context.Context, labID string) (*Topology, error) {
+	containers, err := p.Docker.ListLabContainers(ctx, labID)
+	if err != nil {
+		return nil, err
+	}
+	if len(containers) == 0 {
+		return nil, fmt.Errorf("lab %s não tem containers: já foi destruído?", labID)
+	}
+
+	top := &Topology{LabID: labID}
+
+	// Os metadados do lab vêm das labels de qualquer container — todos
+	// carregam os mesmos valores.
+	first := containers[0].Labels
+	top.Slug = first[dockerx.LabelLabSlug]
+	top.Template = first[dockerx.LabelTemplate]
+	top.OwnerID = first[dockerx.LabelOwnerID]
+
+	namer := Namer{Prefix: p.Prefix, Slug: top.Slug}
+	// Do ID da rede para o nome lógico, para traduzir o que o container
+	// reporta.
+	netNameByID := map[string]string{}
+
+	networks, err := p.Docker.ListLabNetworks(ctx, labID)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, n := range networks {
+		logical := stripPrefix(n.Name, namer)
+		netNameByID[n.ID] = logical
+
+		detail, err := p.Docker.InspectNetwork(ctx, n.ID)
+		if err != nil {
+			return nil, err
+		}
+
+		state := NetworkState{
+			Name:     logical,
+			ID:       n.ID,
+			Internal: detail.Internal,
+		}
+		if len(detail.IPAM.Config) > 0 {
+			state.Subnet = detail.IPAM.Config[0].Subnet
+		}
+		for _, member := range detail.Containers {
+			if node := namer.NodeFromContainer(member.Name); node != "" {
+				state.Members = append(state.Members, node)
+			}
+		}
+		sort.Strings(state.Members)
+		top.Networks = append(top.Networks, state)
+	}
+	sort.Slice(top.Networks, func(i, j int) bool { return top.Networks[i].Name < top.Networks[j].Name })
+
+	for _, c := range containers {
+		node := c.Labels[dockerx.LabelNode]
+		if node == "" {
+			continue // sidecars e outros papéis não são nós do lab
+		}
+
+		ns := NodeState{
+			Name:        node,
+			ContainerID: c.ID,
+			Image:       c.Image,
+			State:       c.State,
+			Status:      c.Status,
+		}
+		if c.NetworkSettings != nil {
+			for _, ep := range c.NetworkSettings.Networks {
+				logical, ok := netNameByID[ep.NetworkID]
+				if !ok {
+					continue // rede fora do lab (ex. a de borda do Traefik)
+				}
+				ns.Networks = append(ns.Networks, NodeNetwork{Name: logical, IPv4: ep.IPAddress})
+			}
+		}
+		sort.Slice(ns.Networks, func(i, j int) bool { return ns.Networks[i].Name < ns.Networks[j].Name })
+		top.Nodes = append(top.Nodes, ns)
+	}
+	sort.Slice(top.Nodes, func(i, j int) bool { return top.Nodes[i].Name < top.Nodes[j].Name })
+
+	return top, nil
+}
+
+// Summary é a visão resumida de um lab, para listagens.
+type Summary struct {
+	LabID    string `json:"lab_id"`
+	Slug     string `json:"slug"`
+	Template string `json:"template"`
+	OwnerID  string `json:"owner_id"`
+	Nodes    int    `json:"nodes"`
+	Running  int    `json:"running"`
+}
+
+// ListLabs enumera os labs existentes no Docker, agrupando os containers pelo
+// ID do lab. Não consulta o banco — é assim que o cyberlabd reconstrói o
+// estado depois de um restart.
+func (p *Provisioner) ListLabs(ctx context.Context) ([]Summary, error) {
+	containers, err := p.Docker.ListManagedContainers(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	byLab := map[string]*Summary{}
+	for _, c := range containers {
+		labID := c.Labels[dockerx.LabelLabID]
+		if labID == "" || c.Labels[dockerx.LabelNode] == "" {
+			continue
+		}
+		s, ok := byLab[labID]
+		if !ok {
+			s = &Summary{
+				LabID:    labID,
+				Slug:     c.Labels[dockerx.LabelLabSlug],
+				Template: c.Labels[dockerx.LabelTemplate],
+				OwnerID:  c.Labels[dockerx.LabelOwnerID],
+			}
+			byLab[labID] = s
+		}
+		s.Nodes++
+		if c.State == "running" {
+			s.Running++
+		}
+	}
+
+	out := make([]Summary, 0, len(byLab))
+	for _, s := range byLab {
+		out = append(out, *s)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Slug < out[j].Slug })
+	return out, nil
+}
+
+// ConnectNode liga um nó a uma rede do lab, ao vivo. É o gesto didático
+// central: demonstrar segmentação e pivoting sem recriar nada.
+func (p *Provisioner) ConnectNode(ctx context.Context, labID, node, networkName string) error {
+	containerID, networkID, nodeName, err := p.resolve(ctx, labID, node, networkName)
+	if err != nil {
+		return err
+	}
+	return p.Docker.ConnectNetwork(ctx, networkID, containerID, nodeName)
+}
+
+// DisconnectNode desliga um nó de uma rede do lab.
+func (p *Provisioner) DisconnectNode(ctx context.Context, labID, node, networkName string) error {
+	containerID, networkID, _, err := p.resolve(ctx, labID, node, networkName)
+	if err != nil {
+		return err
+	}
+	return p.Docker.DisconnectNetwork(ctx, networkID, containerID)
+}
+
+// resolve traduz nomes lógicos (nó, rede) para os IDs do Docker, confirmando
+// que ambos pertencem ao lab informado. É a checagem que impede uma operação
+// de atravessar a fronteira entre labs.
+func (p *Provisioner) resolve(ctx context.Context, labID, node, networkName string) (containerID, networkID, nodeName string, err error) {
+	containers, err := p.Docker.ListLabContainers(ctx, labID)
+	if err != nil {
+		return "", "", "", err
+	}
+	for _, c := range containers {
+		if c.Labels[dockerx.LabelNode] == node {
+			containerID = c.ID
+			nodeName = node
+			break
+		}
+	}
+	if containerID == "" {
+		return "", "", "", fmt.Errorf("nó %q não existe no lab %s", node, labID)
+	}
+
+	networks, err := p.Docker.ListLabNetworks(ctx, labID)
+	if err != nil {
+		return "", "", "", err
+	}
+	slug := containers[0].Labels[dockerx.LabelLabSlug]
+	namer := Namer{Prefix: p.Prefix, Slug: slug}
+	for _, n := range networks {
+		if stripPrefix(n.Name, namer) == networkName {
+			networkID = n.ID
+			break
+		}
+	}
+	if networkID == "" {
+		return "", "", "", fmt.Errorf("rede %q não existe no lab %s", networkName, labID)
+	}
+
+	return containerID, networkID, nodeName, nil
+}
+
+// stripPrefix devolve o nome lógico de uma rede, removendo prefixo e slug.
+func stripPrefix(name string, n Namer) string {
+	return strings.TrimPrefix(name, fmt.Sprintf("%s-%s-", n.Prefix, n.Slug))
+}

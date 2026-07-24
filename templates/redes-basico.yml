@@ -1,0 +1,38 @@
+name: redes-basico
+description: Três hosts em duas redes para praticar segmentação — leve, sobe em segundos
+version: 1
+
+# Cenário de abertura de curso. Usa alpine em todos os nós, então provisiona
+# rápido e serve como teste de fumaça da plataforma.
+#
+# Exercício: 'app' fala com os dois lados; 'externo' e 'interno' não se
+# enxergam. Conectar 'externo' à rede interna pelo painel demonstra, ao vivo,
+# o que uma falha de segmentação significa.
+
+networks:
+  - name: publica
+    subnet: 10.20.1.0/24
+    internal: true
+  - name: privada
+    subnet: 10.20.2.0/24
+    internal: true
+
+nodes:
+  - name: externo
+    image: alpine:3.22
+    networks: [publica]
+
+  - name: app
+    image: alpine:3.22
+    networks: [publica, privada]
+
+  - name: interno
+    image: alpine:3.22
+    networks: [privada]
+
+limits:
+  cpus: "0.25"
+  memory: 128m
+  pids: 128
+
+ttl_hours: 4

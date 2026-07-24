@@ -1,0 +1,47 @@
+name: web-owasp
+description: Juice Shop e DVWA lado a lado para exercícios do OWASP Top 10
+version: 1
+
+# Foco em aplicação, não em rede: um único segmento, com a estação de trabalho
+# do aluno junto dos alvos. As duas aplicações ganham subdomínio próprio, então
+# o aluno trabalha pelo navegador.
+
+networks:
+  - name: lab
+    subnet: 10.30.1.0/24
+    internal: true
+
+nodes:
+  - name: estacao
+    image: kalilinux/kali-rolling
+    networks: [lab]
+    capabilities: [NET_RAW]
+    egress: true
+    shell: /bin/bash
+    limits:
+      cpus: "1.0"
+      memory: 2g
+
+  - name: juice
+    image: bkimminich/juice-shop
+    networks: [lab]
+    expose_http:
+      - port: 3000
+        subdomain: juice
+    limits:
+      cpus: "1.0"
+      memory: 1g
+
+  - name: dvwa
+    image: vulnerables/web-dvwa
+    networks: [lab]
+    expose_http:
+      - port: 80
+        subdomain: dvwa
+
+limits:
+  cpus: "0.5"
+  memory: 512m
+  pids: 256
+
+ttl_hours: 6

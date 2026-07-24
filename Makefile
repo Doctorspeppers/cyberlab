@@ -32,6 +32,18 @@ check: ## Formatação, vet e testes — o que deve passar antes de commitar
 	go vet ./...
 	go test ./... -count=1
 
+.PHONY: verify
+verify: ## Verificação completa: compila, testa e sobe um lab real no Docker
+	./scripts/verify.sh all
+
+.PHONY: verify-build
+verify-build: ## Só compilação, vet e testes
+	./scripts/verify.sh build
+
+.PHONY: verify-e2e
+verify-e2e: ## Só o teste ponta a ponta contra o Docker
+	./scripts/verify.sh e2e
+
 .PHONY: tidy
 tidy: ## Reorganiza as dependências
 	go mod tidy

@@ -1,0 +1,290 @@
+package lab
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sort"
+
+	"github.com/google/uuid"
+
+	"github.com/Doctorspeppers/cyberlab/internal/dockerx"
+)
+
+// Provisioner cria e destrói labs no Docker.
+type Provisioner struct {
+	Docker *dockerx.Client
+	Prefix string
+	Log    *slog.Logger
+}
+
+// ProvisionRequest descreve o lab a criar.
+type ProvisionRequest struct {
+	Template *Template
+	OwnerID  string
+	// Slug opcional; vazio sorteia um novo.
+	Slug string
+}
+
+// Provisioned é o resultado de um provisionamento bem-sucedido.
+type Provisioned struct {
+	LabID    string
+	Slug     string
+	Template string
+	OwnerID  string
+	Networks map[string]string // nome lógico -> ID no Docker
+	Nodes    map[string]string // nome do nó   -> ID do container
+}
+
+// Provision monta o lab inteiro: baixa as imagens que faltam, cria as redes,
+// cria e conecta os containers e os inicia.
+//
+// Falha em qualquer etapa desfaz o que já foi criado. Um lab meio construído é
+// pior que nenhum: ocupa nome, sub-rede e recursos sem servir para nada.
+func (p *Provisioner) Provision(ctx context.Context, req ProvisionRequest) (result *Provisioned, err error) {
+	t := req.Template
+	if t == nil {
+		return nil, fmt.Errorf("provisionar lab: template não informado")
+	}
+	if req.OwnerID == "" {
+		return nil, fmt.Errorf("provisionar lab: dono não informado")
+	}
+
+	slug := req.Slug
+	if slug == "" {
+		if slug, err = NewSlug(); err != nil {
+			return nil, err
+		}
+	}
+
+	labID := uuid.NewString()
+	namer := Namer{Prefix: p.Prefix, Slug: slug}
+	log := p.Log.With("lab", slug, "template", t.Name)
+
+	// A partir daqui tudo que for criado precisa sumir se algo der errado.
+	defer func() {
+		if err != nil {
+			log.Warn("provisionamento falhou, desfazendo o que foi criado", "error", err)
+			if rbErr := p.Destroy(context.WithoutCancel(ctx), labID); rbErr != nil {
+				log.Error("rollback incompleto: podem ter sobrado objetos órfãos", "error", rbErr)
+			}
+		}
+	}()
+
+	if err = p.ensureImages(ctx, t, log); err != nil {
+		return nil, err
+	}
+
+	networks, err := p.createNetworks(ctx, t, namer, labID, slug, req.OwnerID, log)
+	if err != nil {
+		return nil, err
+	}
+
+	nodes, err := p.createNodes(ctx, t, namer, labID, slug, req.OwnerID, networks, log)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, node := range t.Nodes {
+		if err = p.Docker.StartContainer(ctx, nodes[node.Name]); err != nil {
+			return nil, err
+		}
+	}
+
+	log.Info("lab provisionado", "nodes", len(nodes), "networks", len(networks))
+
+	return &Provisioned{
+		LabID:    labID,
+		Slug:     slug,
+		Template: t.Name,
+		OwnerID:  req.OwnerID,
+		Networks: networks,
+		Nodes:    nodes,
+	}, nil
+}
+
+// ensureImages baixa as imagens ausentes. Feito antes de criar qualquer objeto
+// para que um erro de imagem não deixe redes órfãs para trás.
+func (p *Provisioner) ensureImages(ctx context.Context, t *Template, log *slog.Logger) error {
+	seen := make(map[string]bool)
+	var refs []string
+	for _, n := range t.Nodes {
+		if !seen[n.Image] {
+			seen[n.Image] = true
+			refs = append(refs, n.Image)
+		}
+	}
+	sort.Strings(refs) // ordem estável deixa o log previsível
+
+	for _, ref := range refs {
+		has, err := p.Docker.HasImage(ctx, ref)
+		if err != nil {
+			return err
+		}
+		if has {
+			continue
+		}
+		log.Info("baixando imagem", "image", ref)
+		if err := p.Docker.EnsureImage(ctx, ref, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *Provisioner) createNetworks(
+	ctx context.Context, t *Template, namer Namer,
+	labID, slug, ownerID string, log *slog.Logger,
+) (map[string]string, error) {
+	networks := make(map[string]string, len(t.Networks)+1)
+
+	for _, n := range t.Networks {
+		labels := dockerx.BaseLabels(labID, slug, ownerID, t.Name, dockerx.RoleNode)
+		id, err := p.Docker.CreateNetwork(ctx, dockerx.NetworkSpec{
+			Name:     namer.Network(n.Name),
+			Subnet:   n.Subnet,
+			Internal: n.Internal,
+			Labels:   labels,
+		})
+		if err != nil {
+			return nil, err
+		}
+		networks[n.Name] = id
+		log.Debug("rede criada", "network", n.Name, "internal", n.Internal)
+	}
+
+	// A rede de egress não é internal — é justamente ela que dá NAT para a
+	// internet aos nós que declararam precisar.
+	if t.UsesEgress() {
+		labels := dockerx.BaseLabels(labID, slug, ownerID, t.Name, dockerx.RoleEgress)
+		id, err := p.Docker.CreateNetwork(ctx, dockerx.NetworkSpec{
+			Name:     namer.EgressNetwork(),
+			Internal: false,
+			Labels:   labels,
+		})
+		if err != nil {
+			return nil, err
+		}
+		networks[egressNetworkName] = id
+		log.Debug("rede de egress criada")
+	}
+
+	return networks, nil
+}
+
+func (p *Provisioner) createNodes(
+	ctx context.Context, t *Template, namer Namer,
+	labID, slug, ownerID string, networks map[string]string, log *slog.Logger,
+) (map[string]string, error) {
+	nodes := make(map[string]string, len(t.Nodes))
+
+	for _, node := range t.Nodes {
+		limits := t.EffectiveLimits(node)
+		nanoCPUs, err := limits.NanoCPUs()
+		if err != nil {
+			return nil, err
+		}
+		memBytes, err := limits.MemoryBytes()
+		if err != nil {
+			return nil, err
+		}
+
+		// A rede primária entra na criação; as demais são conectadas antes
+		// do start. O Docker só aceita um endpoint em ContainerCreate.
+		attach := node.Networks
+		if node.Egress {
+			attach = append(append([]string{}, node.Networks...), egressNetworkName)
+		}
+		if len(attach) == 0 {
+			return nil, fmt.Errorf("nó %q não tem rede para anexar", node.Name)
+		}
+
+		labels := dockerx.BaseLabels(labID, slug, ownerID, t.Name, dockerx.RoleNode)
+		labels[dockerx.LabelNode] = node.Name
+
+		id, err := p.Docker.CreateContainer(ctx, dockerx.ContainerSpec{
+			Name:     namer.Container(node.Name),
+			Image:    node.Image,
+			Command:  node.Command,
+			Env:      envSlice(node.Env),
+			Labels:   labels,
+			Hostname: node.Name,
+			// O apelido de rede é o nome do nó: é o que faz `ping db`
+			// funcionar de dentro do lab, apesar do nome real do container
+			// carregar prefixo e slug.
+			PrimaryNetwork: networks[attach[0]],
+			Aliases:        []string{node.Name},
+			Capabilities:   node.Capabilities,
+			NanoCPUs:       nanoCPUs,
+			MemoryBytes:    memBytes,
+			PidsLimit:      limits.PIDs,
+		})
+		if err != nil {
+			return nil, err
+		}
+		nodes[node.Name] = id
+
+		for _, netName := range attach[1:] {
+			if err := p.Docker.ConnectNetwork(ctx, networks[netName], id, node.Name); err != nil {
+				return nil, err
+			}
+		}
+		log.Debug("nó criado", "node", node.Name, "networks", attach)
+	}
+
+	return nodes, nil
+}
+
+// Destroy remove todos os containers e redes do lab. É idempotente: rodar
+// duas vezes, ou sobre um lab que já não existe, não é erro. Isso importa
+// porque a destruição também é o caminho de rollback.
+func (p *Provisioner) Destroy(ctx context.Context, labID string) error {
+	containers, err := p.Docker.ListLabContainers(ctx, labID)
+	if err != nil {
+		return err
+	}
+
+	// Containers primeiro: uma rede com container conectado não pode ser
+	// removida.
+	var errs []error
+	for _, c := range containers {
+		if err := p.Docker.RemoveContainer(ctx, c.ID); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	networks, err := p.Docker.ListLabNetworks(ctx, labID)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	for _, n := range networks {
+		if err := p.Docker.RemoveNetwork(ctx, n.ID); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	if len(errs) > 0 {
+		// Devolve todos os erros: saber que dois objetos ficaram para trás
+		// é mais útil que saber de um só.
+		return fmt.Errorf("destruir lab %s: %w", labID, errors.Join(errs...))
+	}
+	return nil
+}
+
+func envSlice(env map[string]string) []string {
+	if len(env) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(env))
+	for k := range env {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys) // ordem estável evita recriar container por diff de ordem
+
+	out := make([]string, 0, len(env))
+	for _, k := range keys {
+		out = append(out, k+"="+env[k])
+	}
+	return out
+}

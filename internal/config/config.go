@@ -25,6 +25,9 @@ type Config struct {
 	// outros projetos que já rodem no mesmo host.
 	LabPrefix string
 
+	// TemplatesDir é o diretório do catálogo de cenários.
+	TemplatesDir string
+
 	// ShutdownTimeout é quanto o servidor espera as conexões em voo
 	// terminarem antes de fechar à força.
 	ShutdownTimeout time.Duration
@@ -37,6 +40,7 @@ func Load() (Config, error) {
 		DBPath:          env("CYBERLAB_DB", "./data/cyberlab.db"),
 		DockerHost:      os.Getenv("CYBERLAB_DOCKER_HOST"),
 		LabPrefix:       env("CYBERLAB_PREFIX", "cl"),
+		TemplatesDir:    env("CYBERLAB_TEMPLATES", "./templates"),
 		ShutdownTimeout: 15 * time.Second,
 	}
 

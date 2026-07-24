@@ -11,14 +11,16 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/Doctorspeppers/cyberlab/internal/dockerx"
+	"github.com/Doctorspeppers/cyberlab/internal/lab"
 	"github.com/Doctorspeppers/cyberlab/internal/store"
 )
 
 // Server reúne as dependências dos handlers.
 type Server struct {
-	Store  *store.Store
-	Docker *dockerx.Client
-	Log    *slog.Logger
+	Store   *store.Store
+	Docker  *dockerx.Client
+	Manager *lab.Manager
+	Log     *slog.Logger
 
 	// Version é a versão do binário, reportada pelo /healthz.
 	Version string

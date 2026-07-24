@@ -1,0 +1,49 @@
+name: pivoting-basico
+description: DMZ e rede interna; comprometer o web server e pivotar até o banco
+version: 1
+
+# O nó 'web' é a ponte: fica nas duas redes. O 'kali' só enxerga a DMZ, então
+# alcançar o 'db' exige passar por dentro do 'web' — que é o ponto da aula.
+#
+# 'db' não tem saída para lugar nenhum: está só na rede interna.
+
+networks:
+  - name: dmz
+    subnet: 10.10.1.0/24
+    internal: true
+  - name: interna
+    subnet: 10.10.2.0/24
+    internal: true
+
+nodes:
+  - name: kali
+    image: kalilinux/kali-rolling
+    networks: [dmz]
+    capabilities: [NET_ADMIN, NET_RAW]
+    # Precisa de saída para instalar ferramentas com apt durante a aula.
+    egress: true
+    shell: /bin/bash
+    limits:
+      cpus: "1.0"
+      memory: 2g
+
+  - name: web
+    image: vulnerables/web-dvwa
+    networks: [dmz, interna]
+    expose_http:
+      - port: 80
+        subdomain: dvwa
+
+  - name: db
+    image: mysql:5.7
+    networks: [interna]
+    env:
+      MYSQL_ROOT_PASSWORD: senha-fraca
+      MYSQL_DATABASE: dvwa
+
+limits:
+  cpus: "0.5"
+  memory: 512m
+  pids: 256
+
+ttl_hours: 8

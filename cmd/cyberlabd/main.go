@@ -15,6 +15,7 @@ import (
 	"github.com/Doctorspeppers/cyberlab/internal/api"
 	"github.com/Doctorspeppers/cyberlab/internal/config"
 	"github.com/Doctorspeppers/cyberlab/internal/dockerx"
+	"github.com/Doctorspeppers/cyberlab/internal/lab"
 	"github.com/Doctorspeppers/cyberlab/internal/store"
 )
 
@@ -60,7 +61,43 @@ func run(log *slog.Logger) error {
 		log.Info("conectado ao daemon Docker", "server_version", v)
 	}
 
-	srv := &api.Server{Store: st, Docker: dc, Log: log, Version: version}
+	catalog, err := lab.LoadCatalog(cfg.TemplatesDir)
+	if err != nil {
+		return err
+	}
+	log.Info("catálogo carregado", "dir", cfg.TemplatesDir, "templates", len(catalog.List()))
+
+	provisioner := &lab.Provisioner{Docker: dc, Prefix: cfg.LabPrefix, Log: log}
+	manager := &lab.Manager{Catalog: catalog, Provisioner: provisioner, Store: st, Log: log}
+
+	reconciler := &lab.Reconciler{
+		Docker:      dc,
+		Store:       st,
+		Provisioner: provisioner,
+		Log:         log,
+	}
+	reaper := &lab.Reaper{Manager: manager, Log: log}
+
+	// Os dois laços de fundo morrem junto com o contexto do processo; nenhum
+	// deles precisa sobreviver ao shutdown.
+	go func() {
+		if err := reconciler.Run(ctx); err != nil {
+			log.Error("reconciler encerrou com erro", "error", err)
+		}
+	}()
+	go func() {
+		if err := reaper.Run(ctx); err != nil {
+			log.Error("reaper encerrou com erro", "error", err)
+		}
+	}()
+
+	srv := &api.Server{
+		Store:   st,
+		Docker:  dc,
+		Manager: manager,
+		Log:     log,
+		Version: version,
+	}
 
 	httpSrv := &http.Server{
 		Addr:              cfg.Addr,
