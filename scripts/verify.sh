@@ -88,6 +88,16 @@ run_build() {
     fi
   fi
 
+  step "Placeholder do embed"
+  # O emptyOutDir do Vite apaga dist/ inteiro. Sem um placeholder versionado
+  # que o build recrie, um clone limpo não compila — o //go:embed all:dist
+  # exige que o diretório exista.
+  if git ls-files --error-unmatch web/dist/.gitkeep >/dev/null 2>&1; then
+    ok "web/dist/.gitkeep versionado; clone limpo compila"
+  else
+    fail "web/dist/.gitkeep saiu do versionamento — um clone limpo não vai compilar"
+  fi
+
   step "Formatação"
   local unformatted
   unformatted=$(gofmt -l ./cmd ./internal 2>/dev/null)

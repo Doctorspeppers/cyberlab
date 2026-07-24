@@ -1,0 +1,4 @@
+Placeholder para o //go:embed all:dist funcionar num clone limpo.
+
+O Vite copia este arquivo de public/ para dist/ a cada build, então ele
+sobrevive ao emptyOutDir que apaga o diretório.
