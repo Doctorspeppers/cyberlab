@@ -105,6 +105,7 @@ func run(log *slog.Logger) error {
 		CertResolver:      cfg.TraefikCertResolver,
 		DynamicConfigPath: cfg.TraefikDynamicPath,
 		TraefikContainer:  cfg.TraefikContainer,
+		PanelService:      cfg.PanelService,
 		PortMin:           cfg.PortMin,
 		PortMax:           cfg.PortMax,
 	}

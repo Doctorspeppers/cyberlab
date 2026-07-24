@@ -6,9 +6,9 @@ O instrutor escolhe um template do catálogo e cada aluno recebe, em segundos, u
 
 ## Estado atual
 
-**Fases 0 a 4 concluídas.** A plataforma já provisiona labs, tem painel com topologia interativa, terminal no navegador e bastion SSH funcionando.
+**v1 completa.** Fases 0 a 6: engine de labs, identidade, painel com topologia interativa, terminal no navegador, bastion SSH, exposição de serviços e deploy de produção.
 
-Falta a **fase 5** (exposição de serviços via Traefik e sidecar) e a **fase 6** (deploy no VPS).
+As fases 7 a 11 — captura de tráfego, snapshots, shaping de rede, modo CTF e SFTP — estão em [`docs/PLANO.md`](docs/PLANO.md).
 
 ## Como rodar
 
@@ -41,6 +41,24 @@ O `/healthz` confirma as duas dependências duras — banco e daemon Docker — 
 {"status":"ok","version":"dev","checks":{"database":"ok","docker":"ok"},"docker_version":"29.1.3"}
 ```
 
+## Publicar serviços do lab
+
+Três modos, escolhidos por porta:
+
+| Modo | Quando usar |
+|---|---|
+| **proxy** (padrão) | Instantâneo e não derruba o container. O alvo vê o tráfego com o IP do proxy. |
+| **binding nativo** | Quando o exercício é sobre a rede: o alvo vê o IP de origem real. Recria o container. |
+| **HTTP com TLS** | Aplicações web: subdomínio próprio via Traefik, sem consumir porta do host. |
+
+Uma limitação do Docker que vale conhecer: **porta não é publicável a partir de rede `internal`** — não existe caminho de DNAT. Por isso toda exposição passa por uma rede de borda criada por lab. No modo proxy só o sidecar recebe essa perna; o alvo mantém o isolamento que o template declarou.
+
+## Deploy
+
+Veja [`deploy/DEPLOY.md`](deploy/DEPLOY.md). Resumo: um registro A wildcard na Cloudflare, um token com escopo `Zone:DNS:Edit`, e `docker compose -f deploy/docker-compose.prod.yml up -d --build`.
+
+Antes de considerar seguro, leia a seção de firewall: **a publicação de porta do Docker usa DNAT e é avaliada antes do ufw**, então regras para tráfego de container precisam ir na cadeia `DOCKER-USER`. Há um script pronto em `deploy/firewall/`.
+
 ## Acesso aos containers
 
 Duas portas de entrada, um caminho de código só (`internal/execstream`), o que garante que a checagem de autorização é a mesma nos dois:
@@ -62,7 +80,9 @@ Nenhuma imagem de lab precisa de `sshd`: o bastion termina o SSH e faz `docker e
 ./scripts/verify.sh build      # só compilação e testes
 ```
 
-São 64 checagens, incluindo isolamento real entre redes, alteração de topologia ao vivo sem recriar container, aluno sem acesso ao lab alheio e SSH caindo dentro do container certo.
+São 95 checagens contra Docker de verdade — nada é simulado. Entre elas: isolamento real entre redes, alteração de topologia ao vivo sem recriar container, dois alunos com o mesmo cenário sem se enxergarem, aluno sem acesso ao lab alheio, SSH caindo no container certo numa imagem sem sshd, e os três modos de exposição.
+
+Cada etapa roda isolada: `build`, `e2e`, `api`, `ssh`, `expose`, `prod`.
 
 `make check` roda gofmt, `go vet` e os testes; é o que deve passar antes de qualquer commit. `make help` lista o resto.
 

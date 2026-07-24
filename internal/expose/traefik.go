@@ -46,6 +46,14 @@ type traefikServer struct {
 	URL string `yaml:"url"`
 }
 
+// tlsBlock devolve a configuração de TLS quando há resolvedor ACME.
+func (m *Manager) tlsBlock() *traefikTLS {
+	if m.CertResolver == "" {
+		return nil
+	}
+	return &traefikTLS{CertResolver: m.CertResolver}
+}
+
 // writeTraefikConfig regenera o arquivo de configuração dinâmica a partir das
 // exposições HTTP registradas.
 //
@@ -67,6 +75,23 @@ func (m *Manager) writeTraefikConfig(ctx context.Context) error {
 		Services: map[string]traefikService{},
 	}}
 
+	// O painel entra na mesma configuração em vez de num arquivo à parte: o
+	// cyberlabd já sabe o domínio e o próprio endereço, e um segundo arquivo
+	// montado dentro do mesmo volume seria uma fonte extra de erro no deploy.
+	if m.PanelService != "" && m.Domain != "" {
+		cfg.HTTP.Routers["cyberlab-painel"] = traefikRouter{
+			Rule:        fmt.Sprintf("Host(`%s`)", m.Domain),
+			Service:     "cyberlab-painel",
+			EntryPoints: []string{"websecure"},
+			TLS:         m.tlsBlock(),
+		}
+		cfg.HTTP.Services["cyberlab-painel"] = traefikService{
+			LoadBalancer: traefikLB{
+				Servers: []traefikServer{{URL: "http://" + m.PanelService}},
+			},
+		}
+	}
+
 	// Ordem estável para o arquivo não mudar sem que nada tenha mudado, o que
 	// faria o Traefik recarregar à toa.
 	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
@@ -79,15 +104,12 @@ func (m *Manager) writeTraefikConfig(ctx context.Context) error {
 		name := fmt.Sprintf("cyberlab-%s-%s-%d", e.Slug, e.Node, e.Port)
 		host := m.Hostname(e.Subdomain, e.Slug)
 
-		router := traefikRouter{
+		cfg.HTTP.Routers[name] = traefikRouter{
 			Rule:        fmt.Sprintf("Host(`%s`)", host),
 			Service:     name,
 			EntryPoints: []string{"websecure"},
+			TLS:         m.tlsBlock(),
 		}
-		if m.CertResolver != "" {
-			router.TLS = &traefikTLS{CertResolver: m.CertResolver}
-		}
-		cfg.HTTP.Routers[name] = router
 
 		// O Traefik alcança o container pelo nome dele na rede do lab, à qual
 		// foi conectado no momento da exposição.

@@ -60,6 +60,10 @@ type Config struct {
 	// borda de cada lab que exponha HTTP.
 	TraefikContainer string
 
+	// PanelService é host:porta do painel na rede do control plane, para o
+	// Traefik roteá-lo no domínio raiz.
+	PanelService string
+
 	// PortMin e PortMax delimitam a faixa de portas de host usada pelos modos
 	// TCP. Faixa dedicada mantém previsível o que liberar no firewall.
 	PortMin int
@@ -87,6 +91,7 @@ func Load() (Config, error) {
 		TraefikDynamicPath:  os.Getenv("CYBERLAB_TRAEFIK_DYNAMIC"),
 		TraefikCertResolver: env("CYBERLAB_TRAEFIK_RESOLVER", "cloudflare"),
 		TraefikContainer:    env("CYBERLAB_TRAEFIK_CONTAINER", "traefik"),
+		PanelService:        env("CYBERLAB_PANEL_SERVICE", "cyberlabd:8080"),
 		PortMin:             30000,
 		PortMax:             32000,
 		ShutdownTimeout:     15 * time.Second,

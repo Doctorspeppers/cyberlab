@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
 #
-# Verificação da fase 1 — engine de labs.
+# Verificação da plataforma CyberLab.
 #
-# Compila, roda os testes e faz um teste ponta a ponta real contra o Docker:
-# provisiona o cenário redes-basico, confirma que o isolamento entre as redes
-# funciona, conecta um nó ao vivo, confirma que a conectividade muda, e destrói
-# o lab checando que não sobra nada.
+# Nada aqui é simulado: sobe labs de verdade no Docker, fala com a API por
+# HTTP, conecta no bastion com um cliente ssh real e constrói a imagem de
+# produção. Usa prefixo e banco próprios, e limpa o que criar mesmo quando
+# falha no meio.
 #
 # Uso:
 #   ./scripts/verify.sh          tudo
-#   ./scripts/verify.sh build    só compilar e testar
-#   ./scripts/verify.sh e2e      só o teste ponta a ponta
+#   ./scripts/verify.sh build    compilação, vet e testes
+#   ./scripts/verify.sh e2e      engine de labs contra o Docker
+#   ./scripts/verify.sh api      API HTTP e permissões
+#   ./scripts/verify.sh ssh      bastion SSH com cliente ssh real
+#   ./scripts/verify.sh expose   os três modos de exposição
+#   ./scripts/verify.sh prod     imagem e compose de produção
 #
 # Sai com 0 se tudo passou. Qualquer falha imprime o motivo e sai diferente
 # de zero.
@@ -806,6 +810,88 @@ run_expose() {
   return 0
 }
 
+# ------------------------------------------------------------------ produção
+
+run_prod() {
+  step "Compose de produção é válido"
+  if DOCKER_GID=127 CLOUDFLARE_DNS_API_TOKEN=x ACME_EMAIL=a@b.c CYBERLAB_DOMAIN=labs.teste.local \
+     docker compose -f deploy/docker-compose.prod.yml config --quiet 2>/tmp/cyberlab-compose.log; then
+    ok "deploy/docker-compose.prod.yml válido"
+  else
+    fail "compose de produção inválido: $(head -3 /tmp/cyberlab-compose.log)"
+  fi
+
+  step "Compose recusa subir sem as variáveis obrigatórias"
+  # Faltar o token da Cloudflare tem de falhar cedo e explicando, não subir um
+  # Traefik que nunca consegue emitir certificado.
+  if docker compose -f deploy/docker-compose.prod.yml config --quiet >/dev/null 2>&1; then
+    fail "o compose aceitou subir sem CLOUDFLARE_DNS_API_TOKEN"
+  else
+    ok "variável obrigatória ausente é recusada com mensagem"
+  fi
+
+  step "Imagem de produção"
+  if docker build -t cyberlab:verify --build-arg VERSION=verify . >/tmp/cyberlab-img.log 2>&1; then
+    ok "imagem construída a partir de um clone limpo (painel + binários)"
+  else
+    fail "o build da imagem falhou:"
+    tail -15 /tmp/cyberlab-img.log
+    return 1
+  fi
+
+  step "Conteúdo da imagem"
+  local bins
+  bins=$(docker run --rm --entrypoint sh cyberlab:verify -c 'ls /usr/local/bin/' 2>/dev/null | tr '\n' ' ')
+  for b in cyberlabd cyberlab cyberlab-ssh; do
+    grep -q "$b" <<<"$bins" && ok "$b presente" || fail "$b ausente da imagem"
+  done
+
+  local uid
+  uid=$(docker run --rm --entrypoint id cyberlab:verify -u 2>/dev/null)
+  if [[ "$uid" != "0" ]]; then
+    ok "o processo roda como usuário sem privilégio (uid $uid)"
+  else
+    fail "a imagem roda como root"
+  fi
+
+  step "Imagem em execução"
+  docker rm -f cyberlab-verify >/dev/null 2>&1
+  docker run -d --name cyberlab-verify -p 127.0.0.1:8124:8080 \
+    -v /var/run/docker.sock:/var/run/docker.sock \
+    --group-add "$(getent group docker | cut -d: -f3)" \
+    cyberlab:verify >/dev/null 2>&1
+
+  local up=0
+  for _ in $(seq 1 40); do
+    curl -sf http://127.0.0.1:8124/healthz >/dev/null 2>&1 && { up=1; break; }
+    sleep 0.5
+  done
+
+  if [[ "$up" -eq 1 ]]; then
+    ok "container sobe e o healthcheck responde"
+    curl -s http://127.0.0.1:8124/ | grep -q "<title>CyberLab" &&
+      ok "o painel está embutido no binário" ||
+      fail "o painel não veio embutido"
+    [[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8124/api/labs)" == "401" ]] &&
+      ok "a API continua protegida" || fail "a API respondeu sem sessão"
+  else
+    fail "o container não ficou saudável:"
+    docker logs cyberlab-verify 2>&1 | tail -10
+  fi
+
+  docker rm -f cyberlab-verify >/dev/null 2>&1
+
+  step "Script de firewall"
+  if bash -n deploy/firewall/docker-user.sh; then
+    ok "deploy/firewall/docker-user.sh sem erro de sintaxe"
+  else
+    fail "o script de firewall tem erro de sintaxe"
+  fi
+  [[ -x deploy/firewall/docker-user.sh ]] && ok "executável" || fail "não está executável"
+
+  return 0
+}
+
 # ------------------------------------------------------------------------ main
 
 MODE="${1:-all}"
@@ -818,8 +904,9 @@ case "$MODE" in
   api)   run_api ;;
   ssh)   run_ssh ;;
   expose) run_expose ;;
-  all)   run_build && run_e2e && run_api && run_ssh && run_expose ;;
-  *)     die "modo desconhecido: $MODE (use build, e2e, api, ssh, expose ou all)" ;;
+  prod)  run_prod ;;
+  all)   run_build && run_e2e && run_api && run_ssh && run_expose && run_prod ;;
+  *)     die "modo desconhecido: $MODE (use build, e2e, api, ssh, expose, prod ou all)" ;;
 esac
 
 printf '\n%s' "$BOLD"

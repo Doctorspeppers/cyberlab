@@ -1,0 +1,172 @@
+# Deploy no VPS
+
+Guia para colocar o CyberLab em produção. Leia a seção de segurança antes de
+subir: os labs rodam containers **propositalmente vulneráveis** numa máquina
+com IP público, e as duas ressalvas ali não são refinamento.
+
+## 1. Pré-requisitos
+
+- VPS com Docker Engine e o plugin compose.
+- Domínio numa conta Cloudflare.
+- Portas 80, 443 e 2222 alcançáveis de fora.
+
+## 2. DNS
+
+Dois registros, criados uma única vez:
+
+| Tipo | Nome | Conteúdo | Proxy |
+|---|---|---|---|
+| A | `labs` | IP do VPS | laranja (proxied) |
+| A | `*.labs` | IP do VPS | **cinza (DNS only)** |
+
+O wildcard cobre todo lab que você subir depois — nenhum cenário novo toca em
+DNS, então não há propagação para esperar no meio da aula.
+
+Se for usar o bastion SSH pelo mesmo nome, o registro precisa ficar **cinza**.
+O proxy da Cloudflare só passa HTTP e HTTPS; SSH exigiria o Spectrum, que é
+pago.
+
+## 3. Token da Cloudflare
+
+Em *My Profile → API Tokens → Create Token*, use o modelo **Edit zone DNS** e
+restrinja à zona do seu domínio. O escopo é `Zone:DNS:Edit` e nada além disso:
+o token serve só para o desafio ACME DNS-01 que emite o certificado wildcard.
+
+## 4. Configuração
+
+```bash
+git clone https://github.com/Doctorspeppers/cyberlab.git
+cd cyberlab
+cp .env.example .env
+```
+
+No `.env`, preencha:
+
+```ini
+CYBERLAB_DOMAIN=labs.seudominio.com
+CLOUDFLARE_DNS_API_TOKEN=<o token do passo 3>
+ACME_EMAIL=voce@seudominio.com
+DOCKER_GID=<saída de: getent group docker | cut -d: -f3>
+TZ=America/Sao_Paulo
+```
+
+## 5. Subir
+
+```bash
+docker compose -f deploy/docker-compose.prod.yml up -d --build
+docker compose -f deploy/docker-compose.prod.yml logs -f traefik
+```
+
+A primeira emissão de certificado leva um ou dois minutos. Quando o log do
+Traefik parar de falar em ACME, `https://labs.seudominio.com` responde.
+
+## 6. Primeiro instrutor
+
+O primeiro instrutor não tem quem o convide, então é criado pela CLI dentro do
+container:
+
+```bash
+docker compose -f deploy/docker-compose.prod.yml exec cyberlabd \
+  cyberlab user add voce@exemplo.com -papel instructor
+
+docker compose -f deploy/docker-compose.prod.yml exec cyberlabd \
+  cyberlab passwd voce@exemplo.com
+```
+
+Daí em diante, tudo pelo painel: os alunos entram por link de convite.
+
+## 7. Firewall — leia antes de considerar seguro
+
+**A publicação de porta do Docker usa DNAT e é avaliada antes do ufw.** Um
+`ufw deny` numa porta de container não bloqueia nada; apenas parece bloquear.
+Regras para tráfego de container têm de ir na cadeia `DOCKER-USER`.
+
+```bash
+sudo ./deploy/firewall/docker-user.sh apply
+sudo ./deploy/firewall/docker-user.sh show
+```
+
+Isso impede que um container de lab alcance faixas privadas, o próprio host e o
+endpoint de metadados da nuvem. Sem essa regra, comprometer o DVWA do exercício
+é o primeiro passo para comprometer o VPS.
+
+No ufw, libere apenas o que é seu:
+
+```bash
+sudo ufw allow 22/tcp     # sua administração
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw allow 2222/tcp   # bastion dos alunos
+sudo ufw allow 30000:32000/tcp   # faixa das portas publicadas pelos labs
+sudo ufw enable
+```
+
+## 8. Proteção do bastion
+
+A porta 2222 fica exposta e recebe varredura constante. O bastion só aceita
+chave pública — não há senha para adivinhar —, mas limitar a taxa evita o ruído
+nos logs e o consumo à toa:
+
+```bash
+sudo apt install -y fail2ban
+sudo tee /etc/fail2ban/jail.d/cyberlab.conf >/dev/null <<'EOF'
+[cyberlab-ssh]
+enabled  = true
+port     = 2222
+filter   = sshd
+logpath  = /var/log/syslog
+maxretry = 5
+bantime  = 1h
+EOF
+sudo systemctl restart fail2ban
+```
+
+## 9. Backup
+
+Dois volumes importam. O `acme.json` guarda o certificado; perdê-lo apenas
+força uma reemissão, mas o Let's Encrypt tem limite de taxa, então vale
+guardar.
+
+```bash
+docker run --rm \
+  -v cyberlab_cyberlab-data:/data:ro \
+  -v cyberlab_traefik-acme:/acme:ro \
+  -v "$PWD/backup:/backup" \
+  alpine tar czf /backup/cyberlab-$(date +%F).tar.gz /data /acme
+```
+
+O banco usa WAL, então copiar o arquivo com o serviço no ar pode pegar um
+estado parcial. Para backup consistente, pare o `cyberlabd` durante a cópia, ou
+use `sqlite3 .backup`.
+
+## 10. Atualizar
+
+```bash
+git pull
+docker compose -f deploy/docker-compose.prod.yml up -d --build
+```
+
+As migrations do banco são aplicadas sozinhas na subida. Os labs no ar
+sobrevivem ao restart: o estado é reconstruído a partir das labels do Docker.
+
+## Operação do dia a dia
+
+```bash
+# ver o que está no ar
+docker compose -f deploy/docker-compose.prod.yml exec cyberlabd cyberlab ls
+
+# remover labs expirados agora, sem esperar o reaper
+docker compose -f deploy/docker-compose.prod.yml exec cyberlabd cyberlab reap
+
+# limpeza de emergência: tudo que a plataforma criou, e só isso
+docker rm -f $(docker ps -aq -f label=cyberlab.managed=true)
+```
+
+## Dimensionamento
+
+Cada nó de lab consome o que o template declarar. Com os cenários que
+acompanham o projeto — três containers, 512 MB e meio núcleo por nó —, um VPS
+de 4 GB atende com folga uma turma de dez alunos com um lab cada.
+
+O reaper destrói labs após o TTL do template. Num servidor compartilhado isso
+não é otimização: sem ele, labs esquecidos enchem a máquina em poucas semanas.

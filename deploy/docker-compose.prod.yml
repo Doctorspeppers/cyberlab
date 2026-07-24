@@ -1,0 +1,124 @@
+# Compose de produção. Rode a partir da raiz do repositório:
+#
+#   docker compose -f deploy/docker-compose.prod.yml up -d --build
+#
+# Exige um .env preenchido — veja .env.example e deploy/DEPLOY.md.
+
+name: cyberlab
+
+services:
+  traefik:
+    image: traefik:v3.6
+    container_name: traefik
+    restart: unless-stopped
+
+    # Sem o socket do Docker, de propósito: ele equivale a root no host. As
+    # rotas chegam pelo arquivo que o cyberlabd escreve no volume abaixo.
+    command:
+      - --configFile=/etc/traefik/traefik.yml
+
+    environment:
+      CF_DNS_API_TOKEN: ${CLOUDFLARE_DNS_API_TOKEN:?defina CLOUDFLARE_DNS_API_TOKEN no .env}
+      ACME_EMAIL: ${ACME_EMAIL:?defina ACME_EMAIL no .env}
+
+    ports:
+      - "80:80"
+      - "443:443"
+
+    volumes:
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - traefik-dynamic:/etc/traefik/dynamic:ro
+      - traefik-acme:/acme
+
+    security_opt:
+      - no-new-privileges:true
+
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  cyberlabd:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        VERSION: ${VERSION:-prod}
+    image: cyberlab:${VERSION:-prod}
+    container_name: cyberlabd
+    restart: unless-stopped
+
+    # Só o cyberlabd monta o socket. Nenhum outro serviço da plataforma o vê.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - cyberlab-data:/data
+      - traefik-dynamic:/etc/traefik/dynamic
+
+    group_add:
+      - "${DOCKER_GID:?defina DOCKER_GID no .env: getent group docker | cut -d: -f3}"
+
+    environment:
+      CYBERLAB_ADDR: 0.0.0.0:8080
+      CYBERLAB_BASE_URL: https://${CYBERLAB_DOMAIN:?defina CYBERLAB_DOMAIN no .env}
+      CYBERLAB_SECURE_COOKIES: "true"
+      CYBERLAB_DOMAIN: ${CYBERLAB_DOMAIN}
+      CYBERLAB_PREFIX: ${CYBERLAB_PREFIX:-cl}
+      CYBERLAB_TRAEFIK_DYNAMIC: /etc/traefik/dynamic/cyberlab.yml
+      CYBERLAB_TRAEFIK_RESOLVER: cloudflare
+      CYBERLAB_TRAEFIK_CONTAINER: traefik
+      CYBERLAB_PORT_MIN: ${CYBERLAB_PORT_MIN:-30000}
+      CYBERLAB_PORT_MAX: ${CYBERLAB_PORT_MAX:-32000}
+      TZ: ${TZ:-America/Sao_Paulo}
+
+    # O painel só é alcançável pelo Traefik; nenhuma porta publicada aqui.
+    networks:
+      - edge
+
+    security_opt:
+      - no-new-privileges:true
+
+    depends_on:
+      - traefik
+
+  cyberlab-ssh:
+    image: cyberlab:${VERSION:-prod}
+    container_name: cyberlab-ssh
+    restart: unless-stopped
+    entrypoint: ["cyberlab-ssh"]
+
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - cyberlab-data:/data
+
+    group_add:
+      - "${DOCKER_GID}"
+
+    environment:
+      CYBERLAB_SSH_ADDR: 0.0.0.0:2222
+      CYBERLAB_PREFIX: ${CYBERLAB_PREFIX:-cl}
+      TZ: ${TZ:-America/Sao_Paulo}
+
+    # 2222 no host, não 22: o sshd do host continua onde está, e o risco de
+    # ficar trancado para fora é zero. O painel entrega ao aluno o comando com
+    # a porta, e o bloco ~/.ssh/config que a esconde.
+    ports:
+      - "2222:2222"
+
+    security_opt:
+      - no-new-privileges:true
+
+    depends_on:
+      - cyberlabd
+
+networks:
+  # Rede do control plane. As redes dos labs são criadas em tempo de execução,
+  # uma por lab.
+  edge:
+    name: cyberlab-edge
+
+volumes:
+  cyberlab-data:
+  traefik-acme:
+  # Compartilhado entre cyberlabd (escreve) e traefik (lê).
+  traefik-dynamic:

@@ -1,3 +1,14 @@
+# O painel é compilado aqui dentro para que a imagem não dependa de alguém ter
+# rodado `npm run build` antes — um clone limpo produz a mesma imagem.
+FROM node:24-alpine AS web
+
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY web/ ./
+RUN npm run build
+
 # Build estático: modernc.org/sqlite é Go puro, então CGO_ENABLED=0 vale para
 # todo o binário e a imagem final não precisa de libc.
 FROM golang:1.26-alpine AS build
@@ -9,11 +20,12 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
+COPY --from=web /web/dist ./web/dist
 
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=linux go build \
         -ldflags "-s -w -X main.version=${VERSION}" \
-        -o /out/cyberlabd ./cmd/cyberlabd
+        -o /out/ ./cmd/...
 
 FROM alpine:3.22
 
@@ -23,7 +35,10 @@ RUN apk add --no-cache ca-certificates tzdata curl \
     && adduser -D -u 10001 cyberlab \
     && mkdir -p /data && chown cyberlab:cyberlab /data
 
-COPY --from=build /out/cyberlabd /usr/local/bin/cyberlabd
+COPY --from=build /out/cyberlabd     /usr/local/bin/cyberlabd
+COPY --from=build /out/cyberlab      /usr/local/bin/cyberlab
+COPY --from=build /out/cyberlab-ssh  /usr/local/bin/cyberlab-ssh
+COPY templates/ /templates/
 
 # O processo não precisa de root: o acesso ao Docker vem do socket montado,
 # cujo grupo é ajustado pelo compose.
@@ -31,9 +46,11 @@ USER cyberlab
 WORKDIR /data
 
 ENV CYBERLAB_ADDR=0.0.0.0:8080 \
-    CYBERLAB_DB=/data/cyberlab.db
+    CYBERLAB_DB=/data/cyberlab.db \
+    CYBERLAB_TEMPLATES=/templates \
+    CYBERLAB_SSH_HOSTKEY=/data/ssh_host_ed25519_key
 
-EXPOSE 8080
+EXPOSE 8080 2222
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
     CMD curl -fsS http://127.0.0.1:8080/healthz || exit 1

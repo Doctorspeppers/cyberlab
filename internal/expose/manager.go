@@ -44,6 +44,10 @@ type Manager struct {
 	// conectado à rede de borda de cada lab que exponha HTTP.
 	TraefikContainer string
 
+	// PanelService é host:porta do próprio painel na rede do control plane,
+	// para o Traefik roteá-lo no domínio raiz. Vazio não publica o painel.
+	PanelService string
+
 	// PortMin e PortMax delimitam a faixa de portas de host para os modos
 	// TCP. Uma faixa dedicada mantém previsível o que precisa ser liberado
 	// no firewall.
