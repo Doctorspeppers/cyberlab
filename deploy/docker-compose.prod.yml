@@ -16,6 +16,10 @@ services:
     # rotas chegam pelo arquivo que o cyberlabd escreve no volume abaixo.
     command:
       - --configFile=/etc/traefik/traefik.yml
+      # O Traefik NÃO interpola variáveis de ambiente no arquivo estático —
+      # um ${VAR} ali chega literal ao Let's Encrypt e a emissão falha. Flags
+      # de linha de comando, ao contrário, o Compose interpola normalmente.
+      - --certificatesresolvers.cloudflare.acme.email=${ACME_EMAIL}
 
     environment:
       CF_DNS_API_TOKEN: ${CLOUDFLARE_DNS_API_TOKEN:?defina CLOUDFLARE_DNS_API_TOKEN no .env}

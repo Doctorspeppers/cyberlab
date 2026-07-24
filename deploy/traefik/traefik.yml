@@ -38,7 +38,8 @@ providers:
 certificatesResolvers:
   cloudflare:
     acme:
-      email: "${ACME_EMAIL}"
+      # O e-mail vem por flag no compose: este arquivo é configuração
+      # estática, e o Traefik não expande variáveis de ambiente aqui.
       storage: /acme/acme.json
       # DNS-01, e não HTTP-01, porque só ele emite certificado wildcard.
       # Com *.labs.exemplo.com um lab novo não precisa de nenhum registro DNS
