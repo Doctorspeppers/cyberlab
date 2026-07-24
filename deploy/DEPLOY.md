@@ -53,9 +53,13 @@ TZ=America/Sao_Paulo
 ## 5. Subir
 
 ```bash
-docker compose -f deploy/docker-compose.prod.yml up -d --build
-docker compose -f deploy/docker-compose.prod.yml logs -f traefik
+docker compose --env-file .env -f deploy/docker-compose.prod.yml up -d --build
+docker compose --env-file .env -f deploy/docker-compose.prod.yml logs -f traefik
 ```
+
+O `--env-file .env` não é opcional: o Compose procura o `.env` no diretório do
+arquivo compose — aqui, `deploy/` —, não na raiz do projeto. Sem ele, a subida
+falha reclamando de variável ausente.
 
 A primeira emissão de certificado leva um ou dois minutos. Quando o log do
 Traefik parar de falar em ACME, `https://labs.seudominio.com` responde.
@@ -66,10 +70,10 @@ O primeiro instrutor não tem quem o convide, então é criado pela CLI dentro d
 container:
 
 ```bash
-docker compose -f deploy/docker-compose.prod.yml exec cyberlabd \
+docker compose --env-file .env -f deploy/docker-compose.prod.yml exec cyberlabd \
   cyberlab user add voce@exemplo.com -papel instructor
 
-docker compose -f deploy/docker-compose.prod.yml exec cyberlabd \
+docker compose --env-file .env -f deploy/docker-compose.prod.yml exec -T cyberlabd \
   cyberlab passwd voce@exemplo.com
 ```
 
@@ -143,7 +147,7 @@ use `sqlite3 .backup`.
 
 ```bash
 git pull
-docker compose -f deploy/docker-compose.prod.yml up -d --build
+docker compose --env-file .env -f deploy/docker-compose.prod.yml up -d --build
 ```
 
 As migrations do banco são aplicadas sozinhas na subida. Os labs no ar
@@ -153,10 +157,10 @@ sobrevivem ao restart: o estado é reconstruído a partir das labels do Docker.
 
 ```bash
 # ver o que está no ar
-docker compose -f deploy/docker-compose.prod.yml exec cyberlabd cyberlab ls
+docker compose --env-file .env -f deploy/docker-compose.prod.yml exec cyberlabd cyberlab ls
 
 # remover labs expirados agora, sem esperar o reaper
-docker compose -f deploy/docker-compose.prod.yml exec cyberlabd cyberlab reap
+docker compose --env-file .env -f deploy/docker-compose.prod.yml exec cyberlabd cyberlab reap
 
 # limpeza de emergência: tudo que a plataforma criou, e só isso
 docker rm -f $(docker ps -aq -f label=cyberlab.managed=true)

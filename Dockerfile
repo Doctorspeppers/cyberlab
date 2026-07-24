@@ -33,7 +33,8 @@ FROM alpine:3.22
 # de tempo do reaper baterem com o fuso configurado.
 RUN apk add --no-cache ca-certificates tzdata curl \
     && adduser -D -u 10001 cyberlab \
-    && mkdir -p /data && chown cyberlab:cyberlab /data
+    && mkdir -p /data /etc/traefik/dynamic \
+    && chown cyberlab:cyberlab /data /etc/traefik/dynamic
 
 COPY --from=build /out/cyberlabd     /usr/local/bin/cyberlabd
 COPY --from=build /out/cyberlab      /usr/local/bin/cyberlab
