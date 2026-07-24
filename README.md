@@ -6,26 +6,33 @@ O instrutor escolhe um template do catálogo e cada aluno recebe, em segundos, u
 
 ## Estado atual
 
-**Fase 0 concluída** — fundação de pé: módulo Go, configuração por ambiente, SQLite com migrations embutidas, cliente Docker e healthcheck, empacotados em imagem e compose de desenvolvimento.
+**Fases 0 a 4 concluídas.** A plataforma já provisiona labs, tem painel com topologia interativa, terminal no navegador e bastion SSH funcionando.
 
-Próxima: **fase 1**, a engine de labs (parser de template, provisioner, reconciler).
+Falta a **fase 5** (exposição de serviços via Traefik e sidecar) e a **fase 6** (deploy no VPS).
 
 ## Como rodar
 
-Requer Go 1.26+ e Docker com o usuário no grupo `docker`.
+Requer Go 1.26+, Node 20+ e Docker com o usuário no grupo `docker`.
 
 ```bash
-cp .env.example .env          # ajuste DOCKER_GID se necessário
-make run                      # sobe direto, sem container
-curl -s localhost:8080/healthz
+cp .env.example .env
+make all                       # compila o painel e os binários
+./bin/cyberlab user add voce@exemplo.com -papel instructor
+./bin/cyberlab passwd voce@exemplo.com
+./bin/cyberlabd                # painel em http://127.0.0.1:8080
 ```
 
-Ou pelo compose, que é como roda em produção:
+Em outro terminal, para o acesso SSH:
+
+```bash
+./bin/cyberlab-ssh             # bastion em 0.0.0.0:2222
+```
+
+Pelo compose, que é como roda em produção:
 
 ```bash
 export DOCKER_GID=$(getent group docker | cut -d: -f3)
 docker compose up -d --build
-docker compose logs -f
 ```
 
 O `/healthz` confirma as duas dependências duras — banco e daemon Docker — e devolve `503` se qualquer uma falhar:
@@ -33,6 +40,29 @@ O `/healthz` confirma as duas dependências duras — banco e daemon Docker — 
 ```json
 {"status":"ok","version":"dev","checks":{"database":"ok","docker":"ok"},"docker_version":"29.1.3"}
 ```
+
+## Acesso aos containers
+
+Duas portas de entrada, um caminho de código só (`internal/execstream`), o que garante que a checagem de autorização é a mesma nos dois:
+
+- **Terminal no navegador** — botão em cada host na página do lab.
+- **SSH pelo bastion** — o destino vai no nome de usuário:
+
+```bash
+ssh -p 2222 a1b2c3-kali@labs.exemplo.com    # direto no nó
+ssh -p 2222 voce@labs.exemplo.com           # menu com seus labs
+```
+
+Nenhuma imagem de lab precisa de `sshd`: o bastion termina o SSH e faz `docker exec`. Qualquer imagem serve, até `alpine` puro.
+
+## Verificação
+
+```bash
+./scripts/verify.sh            # tudo: build, engine, API e bastion
+./scripts/verify.sh build      # só compilação e testes
+```
+
+São 64 checagens, incluindo isolamento real entre redes, alteração de topologia ao vivo sem recriar container, aluno sem acesso ao lab alheio e SSH caindo dentro do container certo.
 
 `make check` roda gofmt, `go vet` e os testes; é o que deve passar antes de qualquer commit. `make help` lista o resto.
 

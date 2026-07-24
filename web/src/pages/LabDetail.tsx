@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Trash2, RefreshCw, Info } from "lucide-react";
+import { ArrowLeft, Trash2, RefreshCw, Info, SquareTerminal as TerminalIcon } from "lucide-react";
 import { api, subscribeToEvents } from "@/lib/api";
 import { TopologyGraph } from "@/components/Topology";
+import { ContainerTerminal } from "@/components/Terminal";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, Badge, Separator, Spinner } from "@/components/ui/primitives";
@@ -14,6 +15,7 @@ export function LabDetailPage() {
   const { slug } = useParams({ from: "/layout/labs/$slug" });
   const qc = useQueryClient();
   const [error, setError] = useState("");
+  const [terminalNode, setTerminalNode] = useState<string | null>(null);
 
   const lab = useQuery({
     queryKey: ["lab", slug],
@@ -141,6 +143,20 @@ export function LabDetailPage() {
         onDisconnectNode={(node, network) => disconnectMut.mutate({ node, network })}
       />
 
+      {terminalNode && (
+        <Card>
+          <CardHeader className="flex-row items-center justify-between">
+            <CardTitle className="text-sm">Terminal</CardTitle>
+            <Button variant="ghost" size="sm" onClick={() => setTerminalNode(null)}>
+              Fechar
+            </Button>
+          </CardHeader>
+          <CardContent>
+            <ContainerTerminal slug={slug} node={terminalNode} />
+          </CardContent>
+        </Card>
+      )}
+
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
@@ -155,10 +171,22 @@ export function LabDetailPage() {
                   <Badge variant={n.state === "running" ? "success" : "destructive"}>
                     {n.state}
                   </Badge>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="ml-auto"
+                    disabled={n.state !== "running"}
+                    onClick={() => setTerminalNode(n.name)}
+                  >
+                    <TerminalIcon /> Terminal
+                  </Button>
                 </div>
                 <div className="font-mono text-xs text-muted-foreground">{n.image}</div>
                 <div className="font-mono text-xs text-muted-foreground">
                   {n.networks.map((nn) => `${nn.name}: ${nn.ipv4}`).join("  ·  ") || "sem rede"}
+                </div>
+                <div className="font-mono text-xs text-muted-foreground">
+                  ssh -p 2222 {slug}-{n.name}@{location.hostname}
                 </div>
               </div>
             ))}

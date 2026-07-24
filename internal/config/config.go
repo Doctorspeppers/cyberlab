@@ -36,6 +36,15 @@ type Config struct {
 	// senão o navegador descarta o cookie sem avisar.
 	SecureCookies bool
 
+	// SSHAddr é onde o bastion escuta. Fica em 2222 dentro do container; a
+	// publicação para a porta do host é decisão do compose.
+	SSHAddr string
+
+	// SSHHostKey é o arquivo da chave de host do bastion. Precisa persistir
+	// entre reinícios, senão todo cliente acusa mudança de chave — o mesmo
+	// aviso que um ataque de interceptação produziria.
+	SSHHostKey string
+
 	// ShutdownTimeout é quanto o servidor espera as conexões em voo
 	// terminarem antes de fechar à força.
 	ShutdownTimeout time.Duration
@@ -51,6 +60,8 @@ func Load() (Config, error) {
 		TemplatesDir:    env("CYBERLAB_TEMPLATES", "./templates"),
 		BaseURL:         env("CYBERLAB_BASE_URL", "http://127.0.0.1:8080"),
 		SecureCookies:   os.Getenv("CYBERLAB_SECURE_COOKIES") == "true",
+		SSHAddr:         env("CYBERLAB_SSH_ADDR", "0.0.0.0:2222"),
+		SSHHostKey:      env("CYBERLAB_SSH_HOSTKEY", "./data/ssh_host_ed25519_key"),
 		ShutdownTimeout: 15 * time.Second,
 	}
 

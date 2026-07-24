@@ -15,6 +15,7 @@ import (
 	"github.com/Doctorspeppers/cyberlab/internal/api"
 	"github.com/Doctorspeppers/cyberlab/internal/config"
 	"github.com/Doctorspeppers/cyberlab/internal/dockerx"
+	"github.com/Doctorspeppers/cyberlab/internal/execstream"
 	"github.com/Doctorspeppers/cyberlab/internal/lab"
 	"github.com/Doctorspeppers/cyberlab/internal/store"
 )
@@ -91,11 +92,14 @@ func run(log *slog.Logger) error {
 		}
 	}()
 
+	streamer := &execstream.Streamer{Docker: dc, Store: st, Manager: manager, Log: log}
+
 	srv := &api.Server{
 		Store:         st,
 		Docker:        dc,
 		Manager:       manager,
 		Reconciler:    reconciler,
+		Exec:          streamer,
 		Log:           log,
 		Version:       version,
 		BaseURL:       cfg.BaseURL,

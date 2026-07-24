@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -46,6 +47,8 @@ Contas:
   user ls
   passwd <email>                  define a senha (use para o primeiro instrutor)
   invite <email> [-papel P]       gera um link de convite
+  key add <email> <arquivo.pub>   cadastra uma chave SSH
+  key ls <email>
 
 Labs:
   ls                              lista os labs ativos
@@ -83,6 +86,8 @@ func run() error {
 		return cmdPasswd(ctx, os.Args[2:])
 	case "invite":
 		return cmdInvite(ctx, os.Args[2:])
+	case "key":
+		return cmdKey(ctx, os.Args[2:])
 	case "ls":
 		return cmdList(ctx)
 	case "up":
@@ -288,6 +293,77 @@ func cmdPasswd(ctx context.Context, args []string) error {
 
 	fmt.Printf("senha definida para %s\n", user.Email)
 	return nil
+}
+
+// cmdKey cadastra e lista chaves SSH de uma conta.
+func cmdKey(ctx context.Context, args []string) error {
+	if len(args) < 2 {
+		return errors.New("uso: cyberlab key add <email> <arquivo.pub> | key ls <email>")
+	}
+
+	a, err := open(ctx, false)
+	if err != nil {
+		return err
+	}
+	defer a.close()
+
+	user, err := a.store.GetUserByEmail(ctx, args[1])
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return fmt.Errorf("usuário %s não existe", args[1])
+		}
+		return err
+	}
+
+	switch args[0] {
+	case "ls":
+		keys, err := a.store.ListSSHKeys(ctx, user.ID)
+		if err != nil {
+			return err
+		}
+		w := table("APELIDO", "IMPRESSÃO DIGITAL", "CADASTRADA EM")
+		for _, k := range keys {
+			fmt.Fprintf(w, "%s\t%s\t%s\n", k.Label, k.Fingerprint, k.CreatedAt)
+		}
+		return w.Flush()
+
+	case "add":
+		if len(args) < 3 {
+			return errors.New("uso: cyberlab key add <email> <arquivo.pub>")
+		}
+		data, err := os.ReadFile(args[2])
+		if err != nil {
+			return fmt.Errorf("ler %s: %w", args[2], err)
+		}
+
+		canonical, fingerprint, err := auth.ParsePublicKey(string(data))
+		if err != nil {
+			return err
+		}
+
+		exists, err := a.store.SSHKeyExists(ctx, fingerprint)
+		if err != nil {
+			return err
+		}
+		if exists {
+			return errors.New("essa chave já está cadastrada")
+		}
+
+		if _, err := a.store.AddSSHKey(ctx, store.SSHKey{
+			UserID:      user.ID,
+			Label:       filepath.Base(args[2]),
+			PublicKey:   canonical,
+			Fingerprint: fingerprint,
+		}); err != nil {
+			return err
+		}
+
+		fmt.Printf("chave cadastrada para %s: %s\n", user.Email, fingerprint)
+		return nil
+
+	default:
+		return fmt.Errorf("subcomando de key desconhecido: %s", args[0])
+	}
 }
 
 // lerSenha pede a senha no terminal, com eco desligado e confirmação.

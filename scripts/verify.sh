@@ -129,7 +129,9 @@ run_build() {
   step "Binários"
   go build -ldflags "-X main.version=verify" -o bin/cyberlabd ./cmd/cyberlabd || fail "compilar cyberlabd"
   go build -o bin/cyberlab ./cmd/cyberlab || fail "compilar cyberlab"
-  [[ -x "$CLI" ]] && ok "bin/cyberlab e bin/cyberlabd gerados" || fail "binários não foram gerados"
+  go build -ldflags "-X main.version=verify" -o bin/cyberlab-ssh ./cmd/cyberlab-ssh || fail "compilar cyberlab-ssh"
+  [[ -x "$CLI" && -x ./bin/cyberlabd && -x ./bin/cyberlab-ssh ]] &&
+    ok "os três binários foram gerados" || fail "faltou gerar algum binário"
 
   return 0
 }
@@ -455,6 +457,21 @@ run_api() {
   expect_status "$(call POST "/api/labs/$slug/connect" "$COOKIES_ALUNO" '{"node":"fantasma","network":"privada"}')" \
     400 "nó inexistente devolve 400"
 
+  step "Terminal web protegido"
+  # A autorização roda antes do upgrade de WebSocket, então dá para checar
+  # com uma requisição HTTP comum.
+  expect_status "$(call GET "/api/labs/$slug/nodes/app/terminal" "$COOKIES_ALUNO")" 426 \
+    "sem handshake de WebSocket o terminal pede upgrade"
+  local cookies_d
+  cookies_d="$(mktemp)"
+  expect_status "$(call GET "/api/labs/$slug/nodes/app/terminal" "$cookies_d")" 401 \
+    "terminal sem sessão é recusado"
+  expect_status "$(call GET "/api/labs/nao-existe/nodes/app/terminal" "$COOKIES_ALUNO")" 404 \
+    "terminal de lab inexistente devolve 404"
+  expect_status "$(call GET "/api/labs/$slug/nodes/fantasma/terminal" "$COOKIES_ALUNO")" 404 \
+    "terminal de nó inexistente devolve 404"
+  rm -f "$cookies_d"
+
   step "Destruição pela API"
   expect_status "$(call DELETE "/api/labs/$slug" "$COOKIES_ALUNO")" 204 "aluno destrói o próprio lab"
   local left
@@ -473,6 +490,138 @@ run_api() {
   return 0
 }
 
+# --------------------------------------------------------------- bastion SSH
+
+SSH_PORT=22222
+
+run_ssh() {
+  [[ -x ./bin/cyberlab-ssh ]] || die "o binário ./bin/cyberlab-ssh não existe — rode a etapa de build primeiro"
+  command -v ssh >/dev/null 2>&1 || die "cliente ssh não encontrado"
+  command -v ssh-keygen >/dev/null 2>&1 || die "ssh-keygen não encontrado"
+
+  step "Preparando ambiente do bastion"
+  cleanup_leftovers
+  mkdir -p ./data
+
+  local keydir key
+  keydir=$(mktemp -d)
+  key="$keydir/id_ed25519"
+  ssh-keygen -q -t ed25519 -N "" -C "verificacao" -f "$key"
+
+  "$CLI" user add aluno-ssh@local -nome "Aluno SSH" -papel student >/dev/null
+  "$CLI" key add aluno-ssh@local "$key.pub" >/dev/null
+  ok "conta e chave de teste criadas"
+
+  local out slug
+  out=$("$CLI" up redes-basico -dono aluno-ssh@local 2>&1)
+  slug=$(printf '%s\n' "$out" | sed -n 's/^lab \([a-z0-9]\{6\}\) pronto.*/\1/p' | head -1)
+  if [[ -z "$slug" ]]; then
+    fail "não consegui provisionar o lab para o teste de SSH"
+    rm -rf "$keydir"
+    return 1
+  fi
+  ok "lab $slug provisionado"
+
+  CYBERLAB_SSH_ADDR="127.0.0.1:${SSH_PORT}" ./bin/cyberlab-ssh >/tmp/cyberlab-ssh.log 2>&1 &
+  SSH_PID=$!
+  trap 'kill $SSH_PID 2>/dev/null; "$CLI" rm "'"$slug"'" >/dev/null 2>&1; rm -rf "'"$keydir"'"; cleanup_leftovers' EXIT
+
+  local up=0
+  for _ in $(seq 1 40); do
+    (exec 3<>/dev/tcp/127.0.0.1/${SSH_PORT}) 2>/dev/null && { up=1; exec 3<&-; break; }
+    sleep 0.25
+  done
+  if [[ "$up" -ne 1 ]]; then
+    fail "o bastion não subiu — log:"
+    tail -20 /tmp/cyberlab-ssh.log
+    rm -rf "$keydir"
+    return 1
+  fi
+  ok "bastion no ar na porta ${SSH_PORT}"
+
+  # -tt força o pty que o bastion exige; StrictHostKeyChecking=no evita o
+  # prompt de chave desconhecida na primeira conexão.
+  local sshopts=(-tt -i "$key" -p "$SSH_PORT"
+                 -o StrictHostKeyChecking=no
+                 -o UserKnownHostsFile=/dev/null
+                 -o LogLevel=ERROR
+                 -o ConnectTimeout=10
+                 -o IdentitiesOnly=yes)
+
+  step "Acesso direto ao nó pelo nome de usuário"
+  local hostname_out
+  hostname_out=$(echo "hostname; exit" | timeout 30 ssh "${sshopts[@]}" "${slug}-app@127.0.0.1" 2>/dev/null | tr -d '\r')
+  if grep -q "app" <<<"$hostname_out"; then
+    ok "ssh ${slug}-app@… caiu dentro do container (hostname: app)"
+  else
+    fail "não caiu no container certo; saída: $(head -c 200 <<<"$hostname_out")"
+  fi
+
+  step "O container não precisa de sshd"
+  local sshd_out
+  sshd_out=$(docker exec "$(cname "$slug" app)" sh -c 'command -v sshd || echo AUSENTE' 2>&1 | tr -d '\r')
+  if grep -q "AUSENTE" <<<"$sshd_out"; then
+    ok "a imagem alpine não tem sshd, e ainda assim o SSH funcionou"
+  else
+    warn "a imagem tem sshd instalado; o teste perde parte do sentido"
+  fi
+
+  step "Menu quando não se informa destino"
+  local menu_out
+  menu_out=$(echo "" | timeout 30 ssh "${sshopts[@]}" "aluno@127.0.0.1" 2>/dev/null | tr -d '\r')
+  if grep -q "$slug" <<<"$menu_out" && grep -q "ssh -p 2222" <<<"$menu_out"; then
+    ok "o menu lista o lab e o comando pronto para copiar"
+  else
+    fail "o menu não trouxe o lab; saída: $(head -c 200 <<<"$menu_out")"
+  fi
+
+  step "Chave desconhecida é recusada"
+  local other="$keydir/intruso"
+  ssh-keygen -q -t ed25519 -N "" -C "intruso" -f "$other"
+  if timeout 20 ssh -tt -i "$other" -p "$SSH_PORT" \
+      -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+      -o LogLevel=ERROR -o ConnectTimeout=10 -o IdentitiesOnly=yes \
+      -o BatchMode=yes "${slug}-app@127.0.0.1" "echo entrou" >/dev/null 2>&1; then
+    fail "uma chave não cadastrada conseguiu entrar"
+  else
+    ok "chave não cadastrada foi recusada"
+  fi
+
+  step "Aluno não alcança o lab de outro"
+  "$CLI" user add outro-ssh@local -papel student >/dev/null
+  local otherkey="$keydir/outro"
+  ssh-keygen -q -t ed25519 -N "" -C "outro" -f "$otherkey"
+  "$CLI" key add outro-ssh@local "$otherkey.pub" >/dev/null
+
+  local denied
+  denied=$(echo "exit" | timeout 30 ssh -tt -i "$otherkey" -p "$SSH_PORT" \
+      -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+      -o LogLevel=ERROR -o ConnectTimeout=10 -o IdentitiesOnly=yes \
+      "${slug}-app@127.0.0.1" 2>&1 | tr -d '\r')
+  if grep -qi "não encontrado" <<<"$denied"; then
+    ok "o lab alheio responde 'não encontrado', sem confirmar que existe"
+  else
+    fail "o acesso cruzado não foi barrado como esperado: $(head -c 200 <<<"$denied")"
+  fi
+
+  step "Nó inexistente"
+  local nonode
+  nonode=$(echo "exit" | timeout 30 ssh "${sshopts[@]}" "${slug}-fantasma@127.0.0.1" 2>&1 | tr -d '\r')
+  if grep -qi "não encontrado" <<<"$nonode"; then
+    ok "nó inexistente é recusado"
+  else
+    fail "nó inexistente não foi recusado: $(head -c 200 <<<"$nonode")"
+  fi
+
+  kill $SSH_PID 2>/dev/null
+  wait $SSH_PID 2>/dev/null
+  "$CLI" rm "$slug" >/dev/null 2>&1
+  rm -rf "$keydir"
+  trap - EXIT
+  cleanup_leftovers
+  return 0
+}
+
 # ------------------------------------------------------------------------ main
 
 MODE="${1:-all}"
@@ -483,8 +632,9 @@ case "$MODE" in
   build) run_build ;;
   e2e)   run_e2e ;;
   api)   run_api ;;
-  all)   run_build && run_e2e && run_api ;;
-  *)     die "modo desconhecido: $MODE (use build, e2e, api ou all)" ;;
+  ssh)   run_ssh ;;
+  all)   run_build && run_e2e && run_api && run_ssh ;;
+  *)     die "modo desconhecido: $MODE (use build, e2e, api, ssh ou all)" ;;
 esac
 
 printf '\n%s' "$BOLD"

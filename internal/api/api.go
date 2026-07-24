@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/Doctorspeppers/cyberlab/internal/dockerx"
+	"github.com/Doctorspeppers/cyberlab/internal/execstream"
 	"github.com/Doctorspeppers/cyberlab/internal/lab"
 	"github.com/Doctorspeppers/cyberlab/internal/store"
 	"github.com/Doctorspeppers/cyberlab/web"
@@ -24,6 +25,7 @@ type Server struct {
 	Docker     *dockerx.Client
 	Manager    *lab.Manager
 	Reconciler *lab.Reconciler
+	Exec       *execstream.Streamer
 	Log        *slog.Logger
 
 	// Version é a versão do binário, reportada pelo /healthz.
@@ -89,7 +91,10 @@ func (s *Server) Routes() http.Handler {
 			})
 		})
 
+		// WebSockets ficam fora do Timeout: são conexões longas por
+		// natureza, e cortá-las a cada 30s derrubaria terminal e topologia.
 		r.With(s.requireAuth).Get("/events", s.handleEvents)
+		r.With(s.requireAuth).Get("/labs/{slug}/nodes/{node}/terminal", s.handleTerminal)
 
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "rota não encontrada")
