@@ -15,8 +15,20 @@ import (
 
 // Estrutura da configuração dinâmica do Traefik, no subconjunto que usamos.
 type traefikConfig struct {
-	HTTP traefikHTTP `yaml:"http"`
+	HTTP traefikHTTP    `yaml:"http"`
+	TLS  *traefikTLSTop `yaml:"tls,omitempty"`
 }
+
+type traefikTLSTop struct {
+	Options map[string]traefikTLSOption `yaml:"options"`
+}
+
+type traefikTLSOption struct {
+	ALPNProtocols []string `yaml:"alpnProtocols"`
+}
+
+// tlsOptionName é a opção de TLS que força HTTP/1.1 no ALPN.
+const tlsOptionName = "cyberlab-h1"
 
 type traefikHTTP struct {
 	Routers  map[string]traefikRouter  `yaml:"routers,omitempty"`
@@ -32,6 +44,7 @@ type traefikRouter struct {
 
 type traefikTLS struct {
 	CertResolver string `yaml:"certResolver,omitempty"`
+	Options      string `yaml:"options,omitempty"`
 }
 
 type traefikService struct {
@@ -46,12 +59,18 @@ type traefikServer struct {
 	URL string `yaml:"url"`
 }
 
-// tlsBlock devolve a configuração de TLS quando há resolvedor ACME.
+// tlsBlock devolve a configuração de TLS dos roteadores.
+//
+// Options aponta para uma opção que anuncia apenas http/1.1 no ALPN. Isso
+// existe por causa do WebSocket: o painel usa WS para a topologia ao vivo e
+// para o terminal, e WebSocket sobre HTTP/2 depende do CONNECT estendido do
+// RFC 8441, que o Traefik não implementa. Com h2 negociado, o Firefox tenta e
+// falha; anunciar só http/1.1 mantém o upgrade funcionando.
 func (m *Manager) tlsBlock() *traefikTLS {
 	if m.CertResolver == "" {
-		return nil
+		return &traefikTLS{Options: tlsOptionName}
 	}
-	return &traefikTLS{CertResolver: m.CertResolver}
+	return &traefikTLS{CertResolver: m.CertResolver, Options: tlsOptionName}
 }
 
 // writeTraefikConfig regenera o arquivo de configuração dinâmica a partir das
@@ -70,10 +89,15 @@ func (m *Manager) writeTraefikConfig(ctx context.Context) error {
 		return err
 	}
 
-	cfg := traefikConfig{HTTP: traefikHTTP{
-		Routers:  map[string]traefikRouter{},
-		Services: map[string]traefikService{},
-	}}
+	cfg := traefikConfig{
+		HTTP: traefikHTTP{
+			Routers:  map[string]traefikRouter{},
+			Services: map[string]traefikService{},
+		},
+		TLS: &traefikTLSTop{Options: map[string]traefikTLSOption{
+			tlsOptionName: {ALPNProtocols: []string{"http/1.1"}},
+		}},
+	}
 
 	// O painel entra na mesma configuração em vez de num arquivo à parte: o
 	// cyberlabd já sabe o domínio e o próprio endereço, e um segundo arquivo

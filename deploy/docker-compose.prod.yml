@@ -44,6 +44,8 @@ services:
     security_opt:
       - no-new-privileges:true
 
+    # Exige ping habilitado no traefik.yml; sem isso o container fica
+    # unhealthy para sempre.
     healthcheck:
       test: ["CMD", "traefik", "healthcheck", "--ping"]
       interval: 30s
@@ -107,14 +109,24 @@ services:
 
     environment:
       CYBERLAB_SSH_ADDR: 0.0.0.0:2222
+      CYBERLAB_SSH_PORT: ${CYBERLAB_SSH_PORT:-2222}
       CYBERLAB_PREFIX: ${CYBERLAB_PREFIX:-cl}
       TZ: ${TZ:-America/Sao_Paulo}
 
-    # 2222 no host, não 22: o sshd do host continua onde está, e o risco de
-    # ficar trancado para fora é zero. O painel entrega ao aluno o comando com
-    # a porta, e o bloco ~/.ssh/config que a esconde.
+    # A porta do host é configurável porque nem todo provedor deixa passar
+    # 2222 — vários filtram portas alternativas de SSH e HTTP. O padrão 2222
+    # serve para a maioria; onde for bloqueada, ajuste CYBERLAB_SSH_PORT.
     ports:
-      - "2222:2222"
+      - "${CYBERLAB_SSH_PORT:-2222}:2222"
+
+    # A imagem traz um healthcheck HTTP, que não se aplica ao bastion: ele
+    # fala SSH, não HTTP. Sem sobrescrever, o container fica eternamente
+    # unhealthy e esconde um problema de verdade se houver.
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 2222 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
     security_opt:
       - no-new-privileges:true

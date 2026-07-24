@@ -183,21 +183,50 @@ func (p *Provisioner) ListLabs(ctx context.Context) ([]Summary, error) {
 
 // ConnectNode liga um nó a uma rede do lab, ao vivo. É o gesto didático
 // central: demonstrar segmentação e pivoting sem recriar nada.
+//
+// Conectar um nó que já está na rede é sucesso, não erro. O daemon recusa com
+// "endpoint with name ... already exists", mas do ponto de vista de quem
+// arrastou o nó no painel o estado desejado já é o atual — e receber um erro
+// vermelho por isso, no meio da aula, é ruído sem informação.
 func (p *Provisioner) ConnectNode(ctx context.Context, labID, node, networkName string) error {
 	containerID, networkID, nodeName, err := p.resolve(ctx, labID, node, networkName)
 	if err != nil {
 		return err
 	}
-	return p.Docker.ConnectNetwork(ctx, networkID, containerID, nodeName)
+
+	err = p.Docker.ConnectNetwork(ctx, networkID, containerID, nodeName)
+	if err != nil && isAlreadyConnected(err) {
+		return nil
+	}
+	return err
 }
 
-// DisconnectNode desliga um nó de uma rede do lab.
+// DisconnectNode desliga um nó de uma rede do lab. Também é idempotente:
+// desconectar de uma rede em que o nó não está já entrega o estado pedido.
 func (p *Provisioner) DisconnectNode(ctx context.Context, labID, node, networkName string) error {
 	containerID, networkID, _, err := p.resolve(ctx, labID, node, networkName)
 	if err != nil {
 		return err
 	}
-	return p.Docker.DisconnectNetwork(ctx, networkID, containerID)
+
+	err = p.Docker.DisconnectNetwork(ctx, networkID, containerID)
+	if err != nil && isNotConnected(err) {
+		return nil
+	}
+	return err
+}
+
+// O daemon não expõe código para estes dois casos, só a mensagem.
+func isAlreadyConnected(err error) bool {
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "already exists in network") ||
+		strings.Contains(msg, "endpoint with name")
+}
+
+func isNotConnected(err error) bool {
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "is not connected to network") ||
+		strings.Contains(msg, "is not connected to the network")
 }
 
 // resolve traduz nomes lógicos (nó, rede) para os IDs do Docker, confirmando

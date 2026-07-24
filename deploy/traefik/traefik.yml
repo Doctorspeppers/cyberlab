@@ -30,6 +30,10 @@ entryPoints:
       tls:
         certResolver: cloudflare
 
+# Necessário para o healthcheck do compose: sem isto, `traefik healthcheck`
+# não tem endpoint para consultar e o container fica unhealthy para sempre.
+ping: {}
+
 providers:
   file:
     directory: /etc/traefik/dynamic
