@@ -74,6 +74,13 @@ export interface Exposure {
   created_at: string;
 }
 
+/** Valores desta instalação que o painel não tem como adivinhar. */
+export interface ClientConfig {
+  ssh_host: string;
+  ssh_port: number;
+  domain: string;
+}
+
 export interface SSHKey {
   id: string;
   label: string;
@@ -146,6 +153,8 @@ export const api = {
     ),
 
   listUsers: () => request<User[]>("/api/users"),
+
+  config: () => request<ClientConfig>("/api/config"),
 
   listTemplates: () => request<Template[]>("/api/templates"),
 

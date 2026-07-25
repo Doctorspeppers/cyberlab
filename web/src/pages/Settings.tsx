@@ -6,9 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, Badge, Input, Label, Separator, Spinner, Textarea } from "@/components/ui/primitives";
-
-const SSH_HOST = location.hostname;
-const SSH_PORT = 2222;
+import { useConfig } from "@/lib/useConfig";
 
 export function SettingsPage() {
   const { user } = useAuth();
@@ -139,7 +137,8 @@ export function SettingsPage() {
 
 /** Mostra ao aluno como conectar, com o bloco de config pronto para colar. */
 function SSHHelp() {
-  const config = `Host lab-*\n  HostName ${SSH_HOST}\n  Port ${SSH_PORT}\n  User %n`;
+  const { ssh_host, ssh_port } = useConfig();
+  const config = `Host lab-*\n  HostName ${ssh_host}\n  Port ${ssh_port}\n  User %n`;
 
   return (
     <Card>
@@ -153,7 +152,7 @@ function SSHHelp() {
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
           <Label>Direto</Label>
-          <CopyBox text={`ssh -p ${SSH_PORT} a1b2c3-kali@${SSH_HOST}`} />
+          <CopyBox text={`ssh -p ${ssh_port} a1b2c3-kali@${ssh_host}`} />
         </div>
 
         <div className="flex flex-col gap-2">

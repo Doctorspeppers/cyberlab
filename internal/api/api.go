@@ -36,6 +36,14 @@ type Server struct {
 	// BaseURL é a raiz pública do painel, usada para montar links de convite.
 	BaseURL string
 
+	// SSHHost e SSHPort são o endereço público do bastion, entregues ao
+	// painel para ele montar os comandos que o aluno copia.
+	SSHHost string
+	SSHPort int
+
+	// Domain é o domínio base dos labs.
+	Domain string
+
 	// SecureCookies marca os cookies como Secure. Deve ficar ligado em
 	// produção, onde tudo passa por HTTPS, e desligado em desenvolvimento
 	// sobre HTTP puro — senão o navegador descarta o cookie em silêncio.
@@ -71,6 +79,7 @@ func (s *Server) Routes() http.Handler {
 				r.Use(s.requireAuth)
 
 				r.Get("/auth/me", s.handleMe)
+				r.Get("/config", s.handleClientConfig)
 
 				r.Get("/ssh-keys", s.handleListSSHKeys)
 				r.Post("/ssh-keys", s.handleAddSSHKey)

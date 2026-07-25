@@ -3,6 +3,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Trash2, RefreshCw, Info, SquareTerminal as TerminalIcon } from "lucide-react";
 import { api, subscribeToEvents } from "@/lib/api";
+import { useConfig } from "@/lib/useConfig";
 import { TopologyGraph } from "@/components/Topology";
 import { ContainerTerminal } from "@/components/Terminal";
 import { Exposures } from "@/components/Exposures";
@@ -17,6 +18,7 @@ export function LabDetailPage() {
   const qc = useQueryClient();
   const [error, setError] = useState("");
   const [terminalNode, setTerminalNode] = useState<string | null>(null);
+  const cfg = useConfig();
 
   const lab = useQuery({
     queryKey: ["lab", slug],
@@ -189,7 +191,7 @@ export function LabDetailPage() {
                   {n.networks.map((nn) => `${nn.name}: ${nn.ipv4}`).join("  ·  ") || "sem rede"}
                 </div>
                 <div className="font-mono text-xs text-muted-foreground">
-                  ssh -p 2222 {slug}-{n.name}@{location.hostname}
+                  ssh -p {cfg.ssh_port} {slug}-{n.name}@{cfg.ssh_host}
                 </div>
               </div>
             ))}

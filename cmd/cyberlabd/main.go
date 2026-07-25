@@ -130,6 +130,9 @@ func run(log *slog.Logger) error {
 		Version:       version,
 		BaseURL:       cfg.BaseURL,
 		SecureCookies: cfg.SecureCookies,
+		SSHHost:       cfg.SSHPublicHost,
+		SSHPort:       cfg.SSHPublicPort,
+		Domain:        cfg.Domain,
 	}
 
 	if !cfg.SecureCookies {

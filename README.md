@@ -55,7 +55,9 @@ Uma limitação do Docker que vale conhecer: **porta não é publicável a parti
 
 ## Deploy
 
-Veja [`deploy/DEPLOY.md`](deploy/DEPLOY.md). Resumo: um registro A wildcard na Cloudflare, um token com escopo `Zone:DNS:Edit`, e `docker compose -f deploy/docker-compose.prod.yml up -d --build`.
+Veja [`deploy/DEPLOY.md`](deploy/DEPLOY.md). Resumo: um registro A wildcard na Cloudflare, um token com escopo `Zone:DNS:Edit`, e `docker compose --env-file .env -f deploy/docker-compose.prod.yml up -d --build`.
+
+Quando algo não funcionar, [`deploy/TROUBLESHOOTING.md`](deploy/TROUBLESHOOTING.md) reúne os problemas encontrados em deploy real e o comando que confirma cada diagnóstico — a começar pelo que mais engana: o serviço responder dentro do servidor e sumir para o mundo.
 
 Antes de considerar seguro, leia a seção de firewall: **a publicação de porta do Docker usa DNAT e é avaliada antes do ufw**, então regras para tráfego de container precisam ir na cadeia `DOCKER-USER`. Há um script pronto em `deploy/firewall/`.
 

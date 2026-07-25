@@ -48,7 +48,23 @@ CLOUDFLARE_DNS_API_TOKEN=<o token do passo 3>
 ACME_EMAIL=voce@seudominio.com
 DOCKER_GID=<saída de: getent group docker | cut -d: -f3>
 TZ=America/Sao_Paulo
+
+# Terminal no navegador e topologia ao vivo usam WebSocket, que não funciona
+# quando o navegador negocia HTTP/2 com o Traefik. Deixe ligado.
+CYBERLAB_FORCE_HTTP1=true
 ```
+
+Se o seu provedor filtrar portas — vários filtram —, ajuste também:
+
+```ini
+CYBERLAB_SSH_PORT=2222        # porta pública do bastion
+CYBERLAB_PORT_MIN=30000       # faixa para publicar serviços dos labs
+CYBERLAB_PORT_MAX=32000
+```
+
+O painel lê esses valores de `/api/config` e monta os comandos SSH com a porta
+certa. Como descobrir quais portas o provedor libera está no
+[TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ## 5. Subir
 
@@ -164,6 +180,12 @@ docker compose --env-file .env -f deploy/docker-compose.prod.yml up -d --build
 
 As migrations do banco são aplicadas sozinhas na subida. Os labs no ar
 sobrevivem ao restart: o estado é reconstruído a partir das labels do Docker.
+
+## Quando algo não funciona
+
+[TROUBLESHOOTING.md](TROUBLESHOOTING.md) reúne os problemas encontrados em
+deploy real, com o comando que confirma cada diagnóstico. O primeiro da lista —
+serviço que responde no servidor e some para o mundo — é o que mais engana.
 
 ## Operação do dia a dia
 
