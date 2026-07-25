@@ -135,9 +135,9 @@ export function LabDetailPage() {
       <Alert variant="accent" className="flex items-start gap-2">
         <Info className="mt-0.5 size-4 shrink-0" />
         <span>
-          Arraste do ponto de um host até uma rede para conectá-lo ao vivo, e clique no × sobre a
-          linha para desconectar. O container não é recriado em nenhum dos dois casos — é o mesmo
-          que o Docker faz com <code className="font-mono">network connect</code>.
+          Arraste do ponto de um host até uma rede para conectá-lo ao vivo. Clique numa linha —
+          ou numa rede — para selecioná-la e desconectar. O container não é recriado em nenhum dos
+          dois casos.
         </span>
       </Alert>
 
@@ -169,7 +169,7 @@ export function LabDetailPage() {
             <CardTitle className="text-sm">Hosts</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            {top.nodes.map((n, i) => (
+            {(top.nodes ?? []).map((n, i) => (
               <div key={n.name} className="flex flex-col gap-1">
                 {i > 0 && <Separator className="mb-2" />}
                 <div className="flex items-center gap-2">
@@ -189,7 +189,8 @@ export function LabDetailPage() {
                 </div>
                 <div className="font-mono text-xs text-muted-foreground">{n.image}</div>
                 <div className="font-mono text-xs text-muted-foreground">
-                  {n.networks.map((nn) => `${nn.name}: ${nn.ipv4}`).join("  ·  ") || "sem rede"}
+                  {(n.networks ?? []).map((nn) => `${nn.name}: ${nn.ipv4}`).join("  ·  ") ||
+                    "sem rede"}
                 </div>
                 <div className="font-mono text-xs text-muted-foreground">
                   ssh -p {cfg.ssh_port} {slug}-{n.name}@{cfg.ssh_host}
@@ -204,7 +205,7 @@ export function LabDetailPage() {
             <CardTitle className="text-sm">Redes</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            {top.networks.map((n, i) => (
+            {(top.networks ?? []).map((n, i) => (
               <div key={n.name} className="flex flex-col gap-1">
                 {i > 0 && <Separator className="mb-2" />}
                 <div className="flex items-center gap-2">
@@ -219,7 +220,7 @@ export function LabDetailPage() {
                   {n.subnet || "sem CIDR"}
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  {n.members.join(", ") || "sem membros"}
+                  {(n.members ?? []).join(", ") || "sem membros"}
                 </div>
               </div>
             ))}

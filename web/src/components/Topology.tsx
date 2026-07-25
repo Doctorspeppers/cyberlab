@@ -4,8 +4,8 @@ import {
   Background,
   BaseEdge,
   Controls,
-  EdgeLabelRenderer,
   Handle,
+  Panel,
   Position,
   getBezierPath,
   type Edge,
@@ -15,8 +15,9 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { Server, Network, Lock, Globe, X } from "lucide-react";
+import { Server, Network, Lock, Globe, Unplug, X } from "lucide-react";
 import type { Topology } from "@/lib/api";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /* Nós customizados ------------------------------------------------------- */
@@ -24,22 +25,23 @@ import { cn } from "@/lib/utils";
 type HostData = { label: string; image: string; state: string; ips: string[] };
 type NetData = { label: string; subnet: string; internal: boolean };
 
-function HostNode({ data }: NodeProps & { data: HostData }) {
+function HostNode({ data, selected }: NodeProps & { data: HostData }) {
   const running = data.state === "running";
   return (
     <div
       className={cn(
-        "min-w-44 rounded-lg border bg-card px-3 py-2 shadow-sm",
+        "w-48 rounded-lg border bg-card px-3 py-2 shadow-sm",
         running ? "border-border" : "border-destructive/50",
+        selected && "ring-2 ring-ring",
       )}
     >
       <Handle type="source" position={Position.Top} />
       <div className="flex items-center gap-2">
-        <Server className={cn("size-4", running ? "text-accent" : "text-destructive")} />
-        <span className="font-medium text-sm">{data.label}</span>
+        <Server className={cn("size-4 shrink-0", running ? "text-accent" : "text-destructive")} />
+        <span className="truncate font-medium text-sm">{data.label}</span>
         <span
           className={cn(
-            "ml-auto size-2 rounded-full",
+            "ml-auto size-2 shrink-0 rounded-full",
             running ? "bg-success" : "bg-destructive",
           )}
           title={data.state}
@@ -47,7 +49,7 @@ function HostNode({ data }: NodeProps & { data: HostData }) {
       </div>
       <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground">{data.image}</div>
       {data.ips.length > 0 && (
-        <div className="mt-1 font-mono text-[11px] text-muted-foreground">
+        <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground">
           {data.ips.join(" · ")}
         </div>
       )}
@@ -55,17 +57,25 @@ function HostNode({ data }: NodeProps & { data: HostData }) {
   );
 }
 
-function NetworkNode({ data }: NodeProps & { data: NetData }) {
+function NetworkNode({ data, selected }: NodeProps & { data: NetData }) {
   return (
-    <div className="min-w-44 rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 shadow-sm">
+    <div
+      className={cn(
+        "w-48 rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 shadow-sm",
+        selected && "ring-2 ring-ring",
+      )}
+    >
       <Handle type="target" position={Position.Bottom} />
       <div className="flex items-center gap-2">
-        <Network className="size-4 text-accent" />
-        <span className="text-sm font-medium text-accent">{data.label}</span>
+        <Network className="size-4 shrink-0 text-accent" />
+        <span className="truncate text-sm font-medium text-accent">{data.label}</span>
         {data.internal ? (
-          <Lock className="ml-auto size-3.5 text-accent" aria-label="isolada" />
+          <Lock className="ml-auto size-3.5 shrink-0 text-accent" aria-label="isolada" />
         ) : (
-          <Globe className="ml-auto size-3.5 text-warning" aria-label="com saída para a internet" />
+          <Globe
+            className="ml-auto size-3.5 shrink-0 text-warning"
+            aria-label="com saída para a internet"
+          />
         )}
       </div>
       <div className="mt-1 font-mono text-[11px] text-accent/80">{data.subnet || "sem CIDR"}</div>
@@ -75,19 +85,16 @@ function NetworkNode({ data }: NodeProps & { data: NetData }) {
 
 const nodeTypes = { host: HostNode, network: NetworkNode };
 
-/* Aresta com botão de desconectar ---------------------------------------- */
+/* Aresta ------------------------------------------------------------------ */
 
-type EdgeData = {
-  ipv4: string;
-  onDisconnect?: () => void;
-};
+type EdgeData = { ipv4: string };
 
 /**
- * Liga host a rede mostrando o IP e um botão de desconectar.
+ * Liga host a rede, mostrando o IP e destacando quando selecionada.
  *
- * O botão existe porque selecionar a linha e apertar Delete — o gesto padrão
- * do React Flow — não é descobrível nem funciona em quem opera o painel sem
- * teclado, projetando numa tela.
+ * A ação de desconectar não vive aqui: com vários nós, um botão por linha
+ * empilha rótulos sobrepostos e polui justamente o diagrama que a aula usa
+ * para explicar a rede. Selecionar mostra uma única ação no canto.
  */
 function LabEdge({
   id,
@@ -97,6 +104,7 @@ function LabEdge({
   targetY,
   sourcePosition,
   targetPosition,
+  selected,
   data,
 }: EdgeProps & { data?: EdgeData }) {
   const [path, labelX, labelY] = getBezierPath({
@@ -108,39 +116,197 @@ function LabEdge({
     targetPosition,
   });
 
-  const [host, net] = id.split("->");
-
   return (
     <>
-      <BaseEdge id={id} path={path} />
-      <EdgeLabelRenderer>
-        <div
-          className="nodrag nopan pointer-events-auto absolute flex items-center gap-1"
-          style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
+      <BaseEdge
+        id={id}
+        path={path}
+        style={{
+          stroke: selected ? "var(--color-accent)" : "var(--color-muted-foreground)",
+          strokeWidth: selected ? 2.5 : 1.5,
+        }}
+      />
+      {/* Faixa invisível e larga sobre a linha: acertar 1,5 px com o mouse é
+          frustrante, ainda mais no meio de uma demonstração. */}
+      <path d={path} fill="none" strokeWidth={20} stroke="transparent" className="cursor-pointer" />
+      {data?.ipv4 && (
+        <text
+          x={labelX}
+          y={labelY}
+          className="pointer-events-none fill-muted-foreground font-mono"
+          style={{ fontSize: 10 }}
+          textAnchor="middle"
+          dominantBaseline="middle"
         >
-          {data?.ipv4 && (
-            <span className="rounded bg-background px-1 font-mono text-[10px] text-muted-foreground">
-              {data.ipv4}
-            </span>
-          )}
-          {data?.onDisconnect && (
-            <button
-              type="button"
-              onClick={data.onDisconnect}
-              title={`Desconectar ${host} da rede ${net}`}
-              aria-label={`Desconectar ${host} da rede ${net}`}
-              className="grid size-5 place-items-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:border-destructive hover:bg-destructive hover:text-destructive-foreground"
-            >
-              <X className="size-3" />
-            </button>
-          )}
-        </div>
-      </EdgeLabelRenderer>
+          {data.ipv4}
+        </text>
+      )}
     </>
   );
 }
 
 const edgeTypes = { lab: LabEdge };
+
+/* Grafo ------------------------------------------------------------------ */
+
+interface Props {
+  topology: Topology;
+  onConnectNode: (node: string, network: string) => void;
+  onDisconnectNode: (node: string, network: string) => void;
+  readOnly?: boolean;
+}
+
+// Largura do cartão mais folga. Menos que isto e os nós se encostam.
+const COL = 224;
+const ROW = 260;
+
+/**
+ * Desenha o lab como duas fileiras: redes em cima, hosts embaixo.
+ *
+ * Os hosts são ordenados pela primeira rede a que pertencem, o que reduz o
+ * cruzamento de linhas sem precisar de um algoritmo de layout. As fileiras são
+ * centradas entre si para o diagrama não ficar torto quando há mais hosts que
+ * redes, que é o caso comum.
+ */
+export function TopologyGraph({ topology, onConnectNode, onDisconnectNode, readOnly }: Props) {
+  // O React Flow estiliza os controles para tema claro por padrão; sem
+  // informar o modo, no escuro os ícones somem no fundo.
+  const colorMode = useColorMode();
+  const [selected, setSelected] = useState<string | null>(null);
+
+  const { nodes, edges } = useMemo(() => {
+    const nets = topology.networks ?? [];
+    const hosts = topology.nodes ?? [];
+    const netIndex = new Map(nets.map((n, i) => [n.name, i]));
+
+    const ordered = [...hosts].sort((a, b) => {
+      const ai = netIndex.get(a.networks?.[0]?.name ?? "") ?? 99;
+      const bi = netIndex.get(b.networks?.[0]?.name ?? "") ?? 99;
+      return ai - bi || a.name.localeCompare(b.name);
+    });
+
+    // Centra a fileira menor em relação à maior.
+    const width = Math.max(nets.length, ordered.length, 1);
+    const netOffset = ((width - nets.length) * COL) / 2;
+    const hostOffset = ((width - ordered.length) * COL) / 2;
+
+    const netNodes: Node[] = nets.map((n, i) => ({
+      id: `net:${n.name}`,
+      type: "network",
+      position: { x: netOffset + i * COL, y: 0 },
+      data: { label: n.name, subnet: n.subnet, internal: n.internal },
+    }));
+
+    const hostNodes: Node[] = ordered.map((n, i) => ({
+      id: `host:${n.name}`,
+      type: "host",
+      position: { x: hostOffset + i * COL, y: ROW },
+      data: {
+        label: n.name,
+        image: n.image,
+        state: n.state,
+        ips: (n.networks ?? []).map((nn) => nn.ipv4).filter(Boolean),
+      },
+    }));
+
+    const links: Edge[] = [];
+    for (const host of hosts) {
+      for (const net of host.networks ?? []) {
+        links.push({
+          id: `${host.name}->${net.name}`,
+          type: "lab",
+          source: `host:${host.name}`,
+          target: `net:${net.name}`,
+          deletable: !readOnly,
+          data: { ipv4: net.ipv4 },
+        });
+      }
+    }
+
+    return { nodes: [...netNodes, ...hostNodes], edges: links };
+  }, [topology, readOnly]);
+
+  // Arrastar de um host até uma rede é o gesto que a aula usa para demonstrar
+  // segmentação e pivoting.
+  const handleConnect = useCallback(
+    (c: Connection) => {
+      if (readOnly) return;
+      const host = c.source?.startsWith("host:") ? c.source.slice(5) : null;
+      const net = c.target?.startsWith("net:") ? c.target.slice(4) : null;
+      if (host && net) onConnectNode(host, net);
+    },
+    [onConnectNode, readOnly],
+  );
+
+  const disconnect = useCallback(
+    (edgeId: string) => {
+      const [host, net] = edgeId.split("->");
+      if (host && net) onDisconnectNode(host, net);
+      setSelected(null);
+    },
+    [onDisconnectNode],
+  );
+
+  const shown = edges.map((e) => ({ ...e, selected: e.id === selected }));
+  const [selHost, selNet] = (selected ?? "").split("->");
+
+  return (
+    <div className="h-[540px] w-full overflow-hidden rounded-lg border border-border bg-card">
+      <ReactFlow
+        nodes={nodes}
+        edges={shown}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        colorMode={colorMode}
+        onConnect={handleConnect}
+        onEdgeClick={(_, edge) => setSelected(edge.id)}
+        onNodeClick={(_, node) => {
+          // Clicar numa rede seleciona a primeira conexão dela, para ver de
+          // onde vem o tráfego sem caçar linha por linha.
+          if (node.id.startsWith("net:")) {
+            const net = node.id.slice(4);
+            setSelected(edges.find((e) => e.id.endsWith(`->${net}`))?.id ?? null);
+          } else {
+            setSelected(null);
+          }
+        }}
+        onPaneClick={() => setSelected(null)}
+        onEdgesDelete={(removed) => removed.forEach((e) => disconnect(e.id))}
+        fitView
+        fitViewOptions={{ padding: 0.25 }}
+        proOptions={{ hideAttribution: true }}
+        nodesConnectable={!readOnly}
+        elementsSelectable
+      >
+        <Background gap={16} size={1} color="var(--color-border)" />
+        <Controls showInteractive={false} />
+
+        {selected && !readOnly && (
+          <Panel position="top-right">
+            <div className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 shadow-md">
+              <span className="text-sm">
+                <span className="font-medium">{selHost}</span>
+                <span className="mx-1.5 text-muted-foreground">na rede</span>
+                <span className="font-medium">{selNet}</span>
+              </span>
+              <Button size="sm" variant="destructive" onClick={() => disconnect(selected)}>
+                <Unplug /> Desconectar
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label="fechar"
+                onClick={() => setSelected(null)}
+              >
+                <X />
+              </Button>
+            </div>
+          </Panel>
+        )}
+      </ReactFlow>
+    </div>
+  );
+}
 
 /** Acompanha a preferência de tema do sistema, para o grafo seguir a página. */
 function useColorMode(): "light" | "dark" {
@@ -156,124 +322,4 @@ function useColorMode(): "light" | "dark" {
   }, []);
 
   return dark ? "dark" : "light";
-}
-
-/* Grafo ------------------------------------------------------------------ */
-
-interface Props {
-  topology: Topology;
-  onConnectNode: (node: string, network: string) => void;
-  onDisconnectNode: (node: string, network: string) => void;
-  readOnly?: boolean;
-}
-
-/**
- * Desenha o lab como duas fileiras: redes em cima, hosts embaixo.
- *
- * Os hosts são ordenados pela primeira rede a que pertencem, o que reduz o
- * cruzamento de linhas sem precisar de um algoritmo de layout — em cenários
- * de aula, com poucos nós, isso já produz um diagrama legível.
- */
-export function TopologyGraph({ topology, onConnectNode, onDisconnectNode, readOnly }: Props) {
-  // O React Flow traz controles com estilo claro fixo. Sem informar o modo,
-  // no tema escuro os ícones ficam escuros sobre fundo escuro — botões
-  // aparentemente vazios.
-  const colorMode = useColorMode();
-
-  const { nodes, edges } = useMemo(() => {
-    const netIndex = new Map(topology.networks.map((n, i) => [n.name, i]));
-
-    const netNodes: Node[] = topology.networks.map((n, i) => ({
-      id: `net:${n.name}`,
-      type: "network",
-      position: { x: i * 260, y: 0 },
-      data: { label: n.name, subnet: n.subnet, internal: n.internal },
-      draggable: true,
-    }));
-
-    const ordered = [...topology.nodes].sort((a, b) => {
-      const ai = netIndex.get(a.networks[0]?.name ?? "") ?? 99;
-      const bi = netIndex.get(b.networks[0]?.name ?? "") ?? 99;
-      return ai - bi || a.name.localeCompare(b.name);
-    });
-
-    const hostNodes: Node[] = ordered.map((n, i) => ({
-      id: `host:${n.name}`,
-      type: "host",
-      position: { x: i * 230, y: 260 },
-      data: {
-        label: n.name,
-        image: n.image,
-        state: n.state,
-        ips: n.networks.map((nn) => nn.ipv4).filter(Boolean),
-      },
-      draggable: true,
-    }));
-
-    const links: Edge[] = [];
-    for (const host of topology.nodes) {
-      for (const net of host.networks) {
-        links.push({
-          id: `${host.name}->${net.name}`,
-          type: "lab",
-          source: `host:${host.name}`,
-          target: `net:${net.name}`,
-          deletable: !readOnly,
-          data: {
-            ipv4: net.ipv4,
-            onDisconnect: readOnly
-              ? undefined
-              : () => onDisconnectNode(host.name, net.name),
-          },
-        });
-      }
-    }
-
-    return { nodes: [...netNodes, ...hostNodes], edges: links };
-  }, [topology, readOnly, onDisconnectNode]);
-
-  // Ligar um host a uma rede arrastando entre os pontos de conexão é o gesto
-  // que a aula usa para demonstrar segmentação e pivoting.
-  const handleConnect = useCallback(
-    (c: Connection) => {
-      if (readOnly) return;
-      const host = c.source?.startsWith("host:") ? c.source.slice(5) : null;
-      const net = c.target?.startsWith("net:") ? c.target.slice(4) : null;
-      if (host && net) onConnectNode(host, net);
-    },
-    [onConnectNode, readOnly],
-  );
-
-  const handleDelete = useCallback(
-    (removed: Edge[]) => {
-      if (readOnly) return;
-      for (const e of removed) {
-        const [host, net] = e.id.split("->");
-        if (host && net) onDisconnectNode(host, net);
-      }
-    },
-    [onDisconnectNode, readOnly],
-  );
-
-  return (
-    <div className="h-[540px] w-full overflow-hidden rounded-lg border border-border bg-card">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        colorMode={colorMode}
-        onConnect={handleConnect}
-        onEdgesDelete={handleDelete}
-        fitView
-        fitViewOptions={{ padding: 0.2 }}
-        proOptions={{ hideAttribution: true }}
-        nodesConnectable={!readOnly}
-        elementsSelectable
-      >
-        <Background gap={16} size={1} color="var(--color-border)" />
-        <Controls showInteractive={false} />
-      </ReactFlow>
-    </div>
-  );
 }

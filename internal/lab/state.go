@@ -56,7 +56,13 @@ func (p *Provisioner) Inspect(ctx context.Context, labID string) (*Topology, err
 		return nil, fmt.Errorf("lab %s não tem containers: já foi destruído?", labID)
 	}
 
-	top := &Topology{LabID: labID}
+	// Listas nascem vazias, nunca nil: o Go serializa slice nil como null, e
+	// um cliente que confia no contrato "isto é uma lista" quebra ao iterar.
+	top := &Topology{
+		LabID:    labID,
+		Nodes:    []NodeState{},
+		Networks: []NetworkState{},
+	}
 
 	// Os metadados do lab vêm das labels de qualquer container — todos
 	// carregam os mesmos valores.
@@ -88,6 +94,7 @@ func (p *Provisioner) Inspect(ctx context.Context, labID string) (*Topology, err
 			Name:     logical,
 			ID:       n.ID,
 			Internal: detail.Internal,
+			Members:  []string{},
 		}
 		if len(detail.IPAM.Config) > 0 {
 			state.Subnet = detail.IPAM.Config[0].Subnet
@@ -114,6 +121,7 @@ func (p *Provisioner) Inspect(ctx context.Context, labID string) (*Topology, err
 			Image:       c.Image,
 			State:       c.State,
 			Status:      c.Status,
+			Networks:    []NodeNetwork{},
 		}
 		if c.NetworkSettings != nil {
 			for _, ep := range c.NetworkSettings.Networks {

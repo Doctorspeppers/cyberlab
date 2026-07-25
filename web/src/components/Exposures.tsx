@@ -17,7 +17,7 @@ const MODE_HELP: Record<ExposeMode, string> = {
 export function Exposures({ slug, topology }: { slug: string; topology: Topology }) {
   const qc = useQueryClient();
   const [error, setError] = useState("");
-  const [node, setNode] = useState(topology.nodes[0]?.name ?? "");
+  const [node, setNode] = useState(topology.nodes?.[0]?.name ?? "");
   const [port, setPort] = useState("");
   const [mode, setMode] = useState<ExposeMode>("sidecar");
   const [subdomain, setSubdomain] = useState("");
@@ -129,7 +129,7 @@ export function Exposures({ slug, topology }: { slug: string; topology: Topology
                 value={node}
                 onChange={(e) => setNode(e.target.value)}
               >
-                {topology.nodes.map((n) => (
+                {(topology.nodes ?? []).map((n) => (
                   <option key={n.name} value={n.name}>
                     {n.name}
                   </option>
