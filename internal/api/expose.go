@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/Doctorspeppers/cyberlab/internal/expose"
 	"github.com/Doctorspeppers/cyberlab/internal/store"
@@ -29,7 +30,7 @@ func toExposureView(r expose.Result) exposureView {
 		Address:   r.Address,
 		HostPort:  r.HostPort,
 		Subdomain: r.Subdomain,
-		CreatedAt: r.CreatedAt,
+		CreatedAt: r.CreatedAt.Format(time.RFC3339),
 	}
 }
 

@@ -46,12 +46,12 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
-	st, err := store.Open(ctx, cfg.DBPath)
+	st, err := store.Open(ctx, cfg.DBDSN)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
-	log.Info("banco pronto", "path", cfg.DBPath)
+	log.Info("banco pronto")
 
 	dc, err := dockerx.New(ctx, cfg.DockerHost)
 	if err != nil {

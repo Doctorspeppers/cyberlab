@@ -23,7 +23,7 @@ CREATE TABLE exposures (
     proxy_id   TEXT,
 
     created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX idx_exposures_lab ON exposures(lab_id);

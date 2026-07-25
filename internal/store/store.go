@@ -1,4 +1,4 @@
-// Package store abre o banco SQLite e mantém o schema em dia.
+// Package store abre o banco PostgreSQL e mantém o schema em dia.
 //
 // As migrations são embutidas no binário: o cyberlabd sobe num host sem
 // ferramenta de migração instalada e ainda assim garante o schema correto.
@@ -10,12 +10,11 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
-	_ "modernc.org/sqlite" // driver em Go puro — mantém o binário estático
+	_ "github.com/jackc/pgx/v5/stdlib" // driver database/sql sobre o pgx
 )
 
 //go:embed migrations/*.sql
@@ -26,35 +25,34 @@ type Store struct {
 	DB *sql.DB
 }
 
-// Open abre (ou cria) o banco em path, aplica os PRAGMAs e roda as migrations
-// pendentes. O diretório do arquivo é criado se não existir.
-func Open(ctx context.Context, path string) (*Store, error) {
-	if dir := filepath.Dir(path); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o750); err != nil {
-			return nil, fmt.Errorf("criar diretório do banco %s: %w", dir, err)
-		}
+// connectTimeout é quanto esperamos o banco aceitar conexões na subida.
+//
+// Não é generoso à toa: num compose, o cyberlabd sobe junto com o Postgres e
+// costuma chegar primeiro. Falhar de imediato faria o container reiniciar em
+// laço até o banco abrir, poluindo o log com um erro que não é erro.
+const connectTimeout = 60 * time.Second
+
+// Open conecta ao Postgres, espera ele aceitar conexões e aplica as migrations
+// pendentes.
+func Open(ctx context.Context, dsn string) (*Store, error) {
+	if dsn == "" {
+		return nil, fmt.Errorf("DSN do banco não informado (CYBERLAB_DB)")
 	}
 
-	// WAL permite leitura concorrente com escrita, que é o padrão de acesso
-	// do painel; busy_timeout evita "database is locked" sob concorrência.
-	dsn := path + "?_pragma=journal_mode(WAL)" +
-		"&_pragma=busy_timeout(5000)" +
-		"&_pragma=foreign_keys(ON)" +
-		"&_pragma=synchronous(NORMAL)"
-
-	db, err := sql.Open("sqlite", dsn)
+	db, err := sql.Open("pgx", dsn)
 	if err != nil {
-		return nil, fmt.Errorf("abrir banco %s: %w", path, err)
+		return nil, fmt.Errorf("abrir conexão com o banco: %w", err)
 	}
 
-	// SQLite não ganha nada com muitas conexões de escrita; limitar evita
-	// contenção desnecessária.
-	db.SetMaxOpenConns(4)
-	db.SetMaxIdleConns(4)
+	// A carga é modesta — dezenas de alunos —, e um teto baixo evita esgotar
+	// as conexões do Postgres com dois processos falando com ele.
+	db.SetMaxOpenConns(20)
+	db.SetMaxIdleConns(5)
+	db.SetConnMaxLifetime(time.Hour)
 
-	if err := db.PingContext(ctx); err != nil {
+	if err := waitForDB(ctx, db); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("conectar ao banco %s: %w", path, err)
+		return nil, err
 	}
 
 	s := &Store{DB: db}
@@ -63,6 +61,31 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// waitForDB tenta conectar até o banco responder ou o prazo acabar.
+func waitForDB(ctx context.Context, db *sql.DB) error {
+	deadline := time.Now().Add(connectTimeout)
+	var last error
+
+	for {
+		pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		last = db.PingContext(pingCtx)
+		cancel()
+
+		if last == nil {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("banco não respondeu em %s: %w", connectTimeout, last)
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 // Close fecha a conexão.
@@ -78,17 +101,29 @@ func (s *Store) Health(ctx context.Context) error {
 }
 
 // migrate aplica, em ordem lexical, as migrations ainda não registradas.
+//
 // Cada uma roda dentro de uma transação junto com o próprio registro, então
-// uma falha no meio não deixa o schema num estado parcial.
+// uma falha no meio não deixa o schema num estado parcial. No Postgres isso
+// vale inclusive para DDL, ao contrário de outros bancos.
 func (s *Store) migrate(ctx context.Context) error {
 	const createTable = `
 		CREATE TABLE IF NOT EXISTS schema_migrations (
 			name       TEXT PRIMARY KEY,
-			applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+			applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
 		)`
 	if _, err := s.DB.ExecContext(ctx, createTable); err != nil {
 		return fmt.Errorf("criar tabela de controle de migrations: %w", err)
 	}
+
+	// Um lock consultivo impede que duas instâncias subindo ao mesmo tempo
+	// apliquem a mesma migration em paralelo — o cyberlabd e o bastion sobem
+	// juntos no compose.
+	if _, err := s.DB.ExecContext(ctx, `SELECT pg_advisory_lock(4132025)`); err != nil {
+		return fmt.Errorf("obter lock de migração: %w", err)
+	}
+	defer func() {
+		_, _ = s.DB.ExecContext(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(4132025)`)
+	}()
 
 	applied, err := s.appliedMigrations(ctx)
 	if err != nil {
@@ -125,7 +160,7 @@ func (s *Store) applyOne(ctx context.Context, name, body string) error {
 	if _, err := tx.ExecContext(ctx, body); err != nil {
 		return fmt.Errorf("aplicar migration %s: %w", name, err)
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations (name) VALUES (?)", name); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations (name) VALUES ($1)", name); err != nil {
 		return fmt.Errorf("registrar migration %s: %w", name, err)
 	}
 	if err := tx.Commit(); err != nil {

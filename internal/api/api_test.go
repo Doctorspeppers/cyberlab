@@ -8,19 +8,19 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 
 	"github.com/Doctorspeppers/cyberlab/internal/auth"
 	"github.com/Doctorspeppers/cyberlab/internal/store"
+	"github.com/Doctorspeppers/cyberlab/internal/store/storetest"
 )
 
-// newTestServer monta um servidor com banco temporário. As rotas de
-// autenticação não tocam o Docker, então dá para exercitá-las sem daemon.
+// newTestServer monta um servidor com banco limpo. As rotas de autenticação
+// não tocam o Docker, então dá para exercitá-las sem daemon.
 func newTestServer(t *testing.T) (*Server, http.Handler, *store.Store) {
 	t.Helper()
 
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "teste.db"))
+	st, err := store.Open(context.Background(), storetest.DSN(t))
 	if err != nil {
 		t.Fatalf("abrir banco: %v", err)
 	}

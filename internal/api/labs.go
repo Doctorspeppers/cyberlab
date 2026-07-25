@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/Doctorspeppers/cyberlab/internal/lab"
 	"github.com/Doctorspeppers/cyberlab/internal/store"
@@ -87,8 +88,8 @@ func (s *Server) handleListLabs(w http.ResponseWriter, r *http.Request) {
 			OwnerID:    l.OwnerID,
 			OwnerEmail: emails[l.OwnerID],
 			TTLHours:   l.TTLHours,
-			CreatedAt:  l.CreatedAt,
-			LastSeenAt: l.LastSeenAt,
+			CreatedAt:  l.CreatedAt.Format(time.RFC3339),
+			LastSeenAt: l.LastSeenAt.Format(time.RFC3339),
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

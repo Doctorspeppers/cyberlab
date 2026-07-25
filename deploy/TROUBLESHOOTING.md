@@ -180,6 +180,22 @@ todo mundo a ignorar o sinal e esconde o problema seguinte.
 
 ---
 
+## O cyberlabd não sobe e reclama do banco
+
+Ele espera até 60 segundos o Postgres aceitar conexões antes de desistir, porque
+num compose ele costuma chegar antes do banco. Se estourar esse prazo:
+
+```bash
+docker compose --env-file .env -f deploy/docker-compose.prod.yml logs postgres | tail -20
+docker compose --env-file .env -f deploy/docker-compose.prod.yml exec postgres \
+  psql -U cyberlab -d cyberlab -c "SELECT 1"
+```
+
+Erro de autenticação quase sempre é `POSTGRES_PASSWORD` trocada depois do volume
+já existir: a senha só é aplicada na **primeira** subida, quando o volume é
+criado. Trocar a variável depois não muda a senha do banco. Ou altere pelo
+`psql` com `ALTER USER`, ou remova o volume e restaure do backup.
+
 ## Conferência rápida depois de qualquer mudança
 
 ```bash

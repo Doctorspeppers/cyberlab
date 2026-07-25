@@ -7,6 +7,33 @@
 name: cyberlab
 
 services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: cyberlab-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cyberlab}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: ${POSTGRES_DB:-cyberlab}
+      TZ: ${TZ:-America/Sao_Paulo}
+
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+    # Sem porta publicada: só quem está na rede do control plane fala com ele.
+    networks:
+      - edge
+
+    security_opt:
+      - no-new-privileges:true
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cyberlab} -d ${POSTGRES_DB:-cyberlab}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   traefik:
     image: traefik:v3.6
     container_name: traefik
@@ -73,6 +100,7 @@ services:
 
     environment:
       CYBERLAB_ADDR: 0.0.0.0:8080
+      CYBERLAB_DB: postgres://${POSTGRES_USER:-cyberlab}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cyberlab}?sslmode=disable
       CYBERLAB_BASE_URL: https://${CYBERLAB_DOMAIN:?defina CYBERLAB_DOMAIN no .env}
       CYBERLAB_SECURE_COOKIES: "true"
       CYBERLAB_DOMAIN: ${CYBERLAB_DOMAIN}
@@ -97,7 +125,10 @@ services:
       - no-new-privileges:true
 
     depends_on:
-      - traefik
+      postgres:
+        condition: service_healthy
+      traefik:
+        condition: service_started
 
   cyberlab-ssh:
     image: cyberlab:${VERSION:-prod}
@@ -114,6 +145,7 @@ services:
 
     environment:
       CYBERLAB_SSH_ADDR: 0.0.0.0:2222
+      CYBERLAB_DB: postgres://${POSTGRES_USER:-cyberlab}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cyberlab}?sslmode=disable
       CYBERLAB_SSH_PORT: ${CYBERLAB_SSH_PORT:-2222}
       # O bastion monta os comandos que o aluno copia do menu, então precisa
       # saber o endereço público — dentro do container ele só enxergaria o IP
@@ -142,7 +174,10 @@ services:
       - no-new-privileges:true
 
     depends_on:
-      - cyberlabd
+      postgres:
+        condition: service_healthy
+      cyberlabd:
+        condition: service_started
 
 networks:
   # Rede do control plane. As redes dos labs são criadas em tempo de execução,
@@ -151,6 +186,7 @@ networks:
     name: cyberlab-edge
 
 volumes:
+  postgres-data:
   cyberlab-data:
   traefik-acme:
   # Compartilhado entre cyberlabd (escreve) e traefik (lê).

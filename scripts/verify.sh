@@ -25,7 +25,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export PATH="$HOME/.local/go/bin:$HOME/.local/node/bin:$PATH"
 
 # Banco separado para a verificação não misturar com dados de uso normal.
-export CYBERLAB_DB="./data/verify.db"
+export CYBERLAB_DB="${CYBERLAB_DB:-postgres://cyberlab:cyberlab@127.0.0.1:5432/cyberlab_verify?sslmode=disable}"
+export CYBERLAB_TEST_DB="${CYBERLAB_TEST_DB:-postgres://cyberlab:cyberlab@127.0.0.1:5432/cyberlab_test?sslmode=disable}"
 export CYBERLAB_TEMPLATES="./templates"
 export CYBERLAB_PREFIX="clv"
 
@@ -59,6 +60,22 @@ need() {
 
 # ------------------------------------------------------------- pré-requisitos
 
+# ensure_postgres sobe o banco de desenvolvimento e cria os dois bancos que a
+# verificação usa: um para o sistema sob teste, outro para os testes de unidade.
+ensure_postgres() {
+  docker compose up -d postgres >/dev/null 2>&1
+  for _ in $(seq 1 40); do
+    docker compose exec -T postgres pg_isready -U cyberlab >/dev/null 2>&1 && break
+    sleep 1
+  done
+  for db in cyberlab_verify cyberlab_test; do
+    docker compose exec -T postgres psql -U cyberlab -d postgres \
+      -c "DROP DATABASE IF EXISTS $db" >/dev/null 2>&1
+    docker compose exec -T postgres psql -U cyberlab -d postgres \
+      -c "CREATE DATABASE $db OWNER cyberlab" >/dev/null 2>&1
+  done
+}
+
 check_prereqs() {
   step "Pré-requisitos"
   need go
@@ -69,7 +86,13 @@ check_prereqs() {
   if ! docker info >/dev/null 2>&1; then
     die "o daemon Docker não respondeu — o usuário está no grupo docker?"
   fi
-  ok "toolchain e daemon disponíveis"
+
+  ensure_postgres
+  if docker compose exec -T postgres pg_isready -U cyberlab >/dev/null 2>&1; then
+    ok "toolchain, daemon e Postgres disponíveis"
+  else
+    die "o Postgres de desenvolvimento não subiu (docker compose up -d postgres)"
+  fi
 }
 
 # -------------------------------------------------------------------- compilar
@@ -177,7 +200,10 @@ cleanup_leftovers() {
     local name; name=$(docker network inspect -f '{{.Name}}' "$n" 2>/dev/null)
     [[ "$name" == ${CYBERLAB_PREFIX}-* ]] && docker network rm "$n" >/dev/null 2>&1
   done
-  rm -f "$CYBERLAB_DB" "$CYBERLAB_DB"-wal "$CYBERLAB_DB"-shm
+  # O banco de verificação é recriado a cada rodada; TRUNCATE é mais rápido
+  # que derrubar e subir o container.
+  docker compose exec -T postgres psql -U cyberlab -d cyberlab_verify -c \
+    "TRUNCATE users, ssh_keys, invites, sessions, labs, exposures RESTART IDENTITY CASCADE" >/dev/null 2>&1
   return 0
 }
 
@@ -825,6 +851,7 @@ run_expose() {
 run_prod() {
   step "Compose de produção é válido"
   if DOCKER_GID=127 CLOUDFLARE_DNS_API_TOKEN=x ACME_EMAIL=a@b.c CYBERLAB_DOMAIN=labs.teste.local \
+     POSTGRES_PASSWORD=x \
      docker compose -f deploy/docker-compose.prod.yml config --quiet 2>/tmp/cyberlab-compose.log; then
     ok "deploy/docker-compose.prod.yml válido"
   else
@@ -866,7 +893,12 @@ run_prod() {
 
   step "Imagem em execução"
   docker rm -f cyberlab-verify >/dev/null 2>&1
+  # Na rede do compose de desenvolvimento, para alcançar o Postgres pelo nome.
+  local devnet
+  devnet=$(docker network ls --format "{{.Name}}" | grep -E "_default$" | grep -i cyber | head -1)
   docker run -d --name cyberlab-verify -p 127.0.0.1:8124:8080 \
+    ${devnet:+--network "$devnet"} \
+    -e CYBERLAB_DB="postgres://cyberlab:cyberlab@postgres:5432/cyberlab_verify?sslmode=disable" \
     -v /var/run/docker.sock:/var/run/docker.sock \
     --group-add "$(getent group docker | cut -d: -f3)" \
     cyberlab:verify >/dev/null 2>&1

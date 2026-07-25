@@ -11,9 +11,9 @@ CREATE TABLE users (
     password_hash TEXT,                              -- NULL até o convite ser aceito
     role          TEXT NOT NULL CHECK (role IN ('instructor', 'student')),
     max_labs      INTEGER NOT NULL DEFAULT 2,        -- quota de labs ativos simultâneos
-    disabled_at   TEXT,
-    created_at    TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
+    disabled_at   TIMESTAMPTZ,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE ssh_keys (
@@ -22,7 +22,7 @@ CREATE TABLE ssh_keys (
     label       TEXT NOT NULL,
     public_key  TEXT NOT NULL,
     fingerprint TEXT NOT NULL UNIQUE,                -- o bastion resolve o usuário por aqui
-    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX idx_ssh_keys_user ON ssh_keys(user_id);
@@ -32,10 +32,10 @@ CREATE TABLE invites (
     email       TEXT NOT NULL,
     role        TEXT NOT NULL CHECK (role IN ('instructor', 'student')),
     created_by  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    expires_at  TEXT NOT NULL,
-    accepted_at TEXT,
+    expires_at  TIMESTAMPTZ NOT NULL,
+    accepted_at TIMESTAMPTZ,
     accepted_by TEXT REFERENCES users(id) ON DELETE SET NULL,
-    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX idx_invites_email ON invites(email) WHERE accepted_at IS NULL;
@@ -44,8 +44,8 @@ CREATE TABLE sessions (
     token      TEXT PRIMARY KEY,                     -- hash do token de sessão
     user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     user_agent TEXT,
-    expires_at TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX idx_sessions_user ON sessions(user_id);
@@ -58,9 +58,9 @@ CREATE TABLE labs (
     template      TEXT NOT NULL,
     status        TEXT NOT NULL CHECK (status IN ('provisioning', 'running', 'stopped', 'failed', 'destroying')),
     ttl_hours     INTEGER NOT NULL DEFAULT 8,
-    last_seen_at  TEXT NOT NULL DEFAULT (datetime('now')),  -- alimenta o reaper
-    created_at    TEXT NOT NULL DEFAULT (datetime('now')),
-    destroyed_at  TEXT
+    last_seen_at  TIMESTAMPTZ NOT NULL DEFAULT now(),  -- alimenta o reaper
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    destroyed_at  TIMESTAMPTZ
 );
 
 CREATE INDEX idx_labs_owner ON labs(owner_id) WHERE destroyed_at IS NULL;

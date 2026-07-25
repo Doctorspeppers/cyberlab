@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // Modos de exposição.
@@ -26,7 +27,7 @@ type Exposure struct {
 	HostPort  int
 	ProxyID   string
 	CreatedBy string
-	CreatedAt string
+	CreatedAt time.Time
 }
 
 // CreateExposure registra uma exposição.
@@ -37,7 +38,7 @@ func (s *Store) CreateExposure(ctx context.Context, e Exposure) (string, error) 
 
 	_, err := s.DB.ExecContext(ctx,
 		`INSERT INTO exposures (id, lab_id, slug, node, port, mode, subdomain, host_port, proxy_id, created_by)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		e.ID, e.LabID, e.Slug, e.Node, e.Port, e.Mode,
 		nullable(e.Subdomain), nullableInt(e.HostPort), nullable(e.ProxyID), e.CreatedBy)
 	if err != nil {
@@ -48,13 +49,13 @@ func (s *Store) CreateExposure(ctx context.Context, e Exposure) (string, error) 
 
 // GetExposure busca uma exposição pelo ID.
 func (s *Store) GetExposure(ctx context.Context, id string) (Exposure, error) {
-	row := s.DB.QueryRowContext(ctx, exposureColumns+" WHERE id = ?", id)
+	row := s.DB.QueryRowContext(ctx, exposureColumns+" WHERE id = $1", id)
 	return scanExposure(row)
 }
 
 // ListExposures devolve as exposições de um lab.
 func (s *Store) ListExposures(ctx context.Context, labID string) ([]Exposure, error) {
-	return s.queryExposures(ctx, exposureColumns+" WHERE lab_id = ? ORDER BY node, port", labID)
+	return s.queryExposures(ctx, exposureColumns+" WHERE lab_id = $1 ORDER BY node, port", labID)
 }
 
 // ListAllExposures devolve as exposições de labs ainda ativos. É o que
@@ -71,7 +72,7 @@ func (s *Store) ListAllExposures(ctx context.Context) ([]Exposure, error) {
 
 // DeleteExposure remove o registro de uma exposição.
 func (s *Store) DeleteExposure(ctx context.Context, id string) error {
-	res, err := s.DB.ExecContext(ctx, `DELETE FROM exposures WHERE id = ?`, id)
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM exposures WHERE id = $1`, id)
 	if err != nil {
 		return fmt.Errorf("remover exposição %s: %w", id, err)
 	}
@@ -81,7 +82,7 @@ func (s *Store) DeleteExposure(ctx context.Context, id string) error {
 // DeleteLabExposures remove todas as exposições de um lab, usado na
 // destruição.
 func (s *Store) DeleteLabExposures(ctx context.Context, labID string) error {
-	if _, err := s.DB.ExecContext(ctx, `DELETE FROM exposures WHERE lab_id = ?`, labID); err != nil {
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM exposures WHERE lab_id = $1`, labID); err != nil {
 		return fmt.Errorf("remover exposições do lab %s: %w", labID, err)
 	}
 	return nil

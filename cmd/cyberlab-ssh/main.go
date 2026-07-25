@@ -53,7 +53,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
-	st, err := store.Open(ctx, cfg.DBPath)
+	st, err := store.Open(ctx, cfg.DBDSN)
 	if err != nil {
 		return err
 	}

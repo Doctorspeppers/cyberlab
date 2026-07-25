@@ -2,28 +2,40 @@ package store
 
 import (
 	"context"
-	"path/filepath"
+	"database/sql"
 	"testing"
+
+	"github.com/Doctorspeppers/cyberlab/internal/store/storetest"
 )
+
+// freshStore devolve um banco isolado deste teste, já migrado e vazio.
+func freshStore(t *testing.T) *Store {
+	t.Helper()
+
+	s, err := Open(context.Background(), storetest.DSN(t))
+	if err != nil {
+		t.Fatalf("Open falhou: %v", err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
 
 // TestOpenAplicaMigrations confirma que um banco novo sai da Open já com o
 // schema aplicado.
 func TestOpenAplicaMigrations(t *testing.T) {
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "teste.db")
+	s := freshStore(t)
 
-	s, err := Open(ctx, path)
-	if err != nil {
-		t.Fatalf("Open falhou: %v", err)
-	}
-	defer s.Close()
-
-	for _, table := range []string{"users", "ssh_keys", "invites", "sessions", "labs"} {
-		var name string
-		err := s.DB.QueryRowContext(ctx,
-			"SELECT name FROM sqlite_master WHERE type='table' AND name=?", table).Scan(&name)
-		if err != nil {
-			t.Errorf("tabela %q não foi criada: %v", table, err)
+	for _, table := range []string{"users", "ssh_keys", "invites", "sessions", "labs", "exposures"} {
+		// to_regclass respeita o search_path, então funciona tanto no schema
+		// isolado do teste quanto no public de produção.
+		var oid sql.NullString
+		if err := s.DB.QueryRowContext(ctx, `SELECT to_regclass($1)::text`, table).Scan(&oid); err != nil {
+			t.Errorf("consultar tabela %q: %v", table, err)
+			continue
+		}
+		if !oid.Valid {
+			t.Errorf("tabela %q não foi criada", table)
 		}
 	}
 }
@@ -33,15 +45,16 @@ func TestOpenAplicaMigrations(t *testing.T) {
 // cyberlabd passa por aqui.
 func TestMigrationsSaoIdempotentes(t *testing.T) {
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "teste.db")
+	// Mesmo schema nas duas aberturas: é o caminho de todo restart.
+	dsn := storetest.DSN(t)
 
-	s1, err := Open(ctx, path)
+	s1, err := Open(ctx, dsn)
 	if err != nil {
 		t.Fatalf("primeira Open falhou: %v", err)
 	}
 	s1.Close()
 
-	s2, err := Open(ctx, path)
+	s2, err := Open(ctx, dsn)
 	if err != nil {
 		t.Fatalf("segunda Open falhou — migrations não são idempotentes: %v", err)
 	}
@@ -61,18 +74,13 @@ func TestMigrationsSaoIdempotentes(t *testing.T) {
 	}
 }
 
-// TestForeignKeysAtivas verifica o PRAGMA que impede referências órfãs. Sem
-// ele o SQLite aceita silenciosamente um lab apontando para um dono que não
-// existe.
+// TestForeignKeysAtivas confirma que a chave estrangeira barra um lab
+// apontando para um dono inexistente.
 func TestForeignKeysAtivas(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "teste.db"))
-	if err != nil {
-		t.Fatalf("Open falhou: %v", err)
-	}
-	defer s.Close()
+	s := freshStore(t)
 
-	_, err = s.DB.ExecContext(ctx,
+	_, err := s.DB.ExecContext(ctx,
 		`INSERT INTO labs (id, slug, owner_id, template, status)
 		 VALUES ('l1', 'abc123', 'usuario-inexistente', 'pivoting-basico', 'provisioning')`)
 	if err == nil {
@@ -83,11 +91,7 @@ func TestForeignKeysAtivas(t *testing.T) {
 // TestHealth cobre o caminho usado pelo /healthz.
 func TestHealth(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "teste.db"))
-	if err != nil {
-		t.Fatalf("Open falhou: %v", err)
-	}
-	defer s.Close()
+	s := freshStore(t)
 
 	if err := s.Health(ctx); err != nil {
 		t.Errorf("Health devolveu erro num banco recém-aberto: %v", err)

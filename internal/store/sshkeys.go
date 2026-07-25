@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // SSHKey é uma chave pública cadastrada por um usuário. O bastion resolve
@@ -15,7 +16,7 @@ type SSHKey struct {
 	Label       string
 	PublicKey   string
 	Fingerprint string
-	CreatedAt   string
+	CreatedAt   time.Time
 }
 
 // AddSSHKey cadastra uma chave. A impressão digital é única no sistema
@@ -30,7 +31,7 @@ func (s *Store) AddSSHKey(ctx context.Context, k SSHKey) (string, error) {
 	}
 
 	_, err := s.DB.ExecContext(ctx,
-		`INSERT INTO ssh_keys (id, user_id, label, public_key, fingerprint) VALUES (?, ?, ?, ?, ?)`,
+		`INSERT INTO ssh_keys (id, user_id, label, public_key, fingerprint) VALUES ($1, $2, $3, $4, $5)`,
 		k.ID, k.UserID, k.Label, k.PublicKey, k.Fingerprint)
 	if err != nil {
 		return "", fmt.Errorf("cadastrar chave SSH: %w", err)
@@ -42,7 +43,7 @@ func (s *Store) AddSSHKey(ctx context.Context, k SSHKey) (string, error) {
 func (s *Store) ListSSHKeys(ctx context.Context, userID string) ([]SSHKey, error) {
 	rows, err := s.DB.QueryContext(ctx,
 		`SELECT id, user_id, label, public_key, fingerprint, created_at
-		   FROM ssh_keys WHERE user_id = ? ORDER BY created_at`, userID)
+		   FROM ssh_keys WHERE user_id = $1 ORDER BY created_at`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("listar chaves SSH: %w", err)
 	}
@@ -64,7 +65,7 @@ func (s *Store) ListSSHKeys(ctx context.Context, userID string) ([]SSHKey, error
 // pessoa.
 func (s *Store) DeleteSSHKey(ctx context.Context, userID, keyID string) error {
 	res, err := s.DB.ExecContext(ctx,
-		`DELETE FROM ssh_keys WHERE id = ? AND user_id = ?`, keyID, userID)
+		`DELETE FROM ssh_keys WHERE id = $1 AND user_id = $2`, keyID, userID)
 	if err != nil {
 		return fmt.Errorf("remover chave SSH: %w", err)
 	}
@@ -78,7 +79,7 @@ func (s *Store) UserByFingerprint(ctx context.Context, fingerprint string) (User
 		`SELECT u.id, u.email, u.display_name, u.password_hash, u.role, u.max_labs, u.disabled_at, u.created_at
 		   FROM ssh_keys k
 		   JOIN users u ON u.id = k.user_id
-		  WHERE k.fingerprint = ?`, fingerprint)
+		  WHERE k.fingerprint = $1`, fingerprint)
 
 	u, err := s.scanUser(row)
 	if err != nil {
@@ -93,7 +94,7 @@ func (s *Store) UserByFingerprint(ctx context.Context, fingerprint string) (User
 // SSHKeyExists informa se uma impressão digital já está cadastrada.
 func (s *Store) SSHKeyExists(ctx context.Context, fingerprint string) (bool, error) {
 	var id string
-	err := s.DB.QueryRowContext(ctx, `SELECT id FROM ssh_keys WHERE fingerprint = ?`, fingerprint).Scan(&id)
+	err := s.DB.QueryRowContext(ctx, `SELECT id FROM ssh_keys WHERE fingerprint = $1`, fingerprint).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}

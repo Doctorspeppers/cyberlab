@@ -14,8 +14,8 @@ type Config struct {
 	// 0.0.0.0 é decisão de deploy, feita pelo compose de produção.
 	Addr string
 
-	// DBPath é o arquivo SQLite. O diretório precisa existir.
-	DBPath string
+	// DBDSN é a string de conexão do PostgreSQL.
+	DBDSN string
 
 	// DockerHost sobrescreve o endpoint do daemon. Vazio usa a descoberta
 	// padrão do SDK (DOCKER_HOST, senão o socket unix).
@@ -91,7 +91,7 @@ type Config struct {
 func Load() (Config, error) {
 	c := Config{
 		Addr:          env("CYBERLAB_ADDR", "127.0.0.1:8080"),
-		DBPath:        env("CYBERLAB_DB", "./data/cyberlab.db"),
+		DBDSN:         env("CYBERLAB_DB", "postgres://cyberlab:cyberlab@127.0.0.1:5432/cyberlab?sslmode=disable"),
 		DockerHost:    os.Getenv("CYBERLAB_DOCKER_HOST"),
 		LabPrefix:     env("CYBERLAB_PREFIX", "cl"),
 		TemplatesDir:  env("CYBERLAB_TEMPLATES", "./templates"),

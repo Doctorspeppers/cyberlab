@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -27,7 +28,7 @@ type User struct {
 	Role         string
 	MaxLabs      int
 	Disabled     bool
-	CreatedAt    string
+	CreatedAt    time.Time
 }
 
 // IsInstructor informa se a conta tem permissão total.
@@ -47,7 +48,7 @@ func (s *Store) CreateUser(ctx context.Context, u User) (string, error) {
 
 	_, err := s.DB.ExecContext(ctx,
 		`INSERT INTO users (id, email, display_name, password_hash, role, max_labs)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
+		 VALUES ($1, $2, $3, $4, $5, $6)`,
 		u.ID, u.Email, u.DisplayName, nullable(u.PasswordHash), u.Role, u.MaxLabs)
 	if err != nil {
 		return "", fmt.Errorf("criar usuário %s: %w", u.Email, err)
@@ -57,12 +58,12 @@ func (s *Store) CreateUser(ctx context.Context, u User) (string, error) {
 
 // GetUser busca uma conta pelo ID.
 func (s *Store) GetUser(ctx context.Context, id string) (User, error) {
-	return s.scanUser(s.DB.QueryRowContext(ctx, userColumns+" WHERE id = ?", id))
+	return s.scanUser(s.DB.QueryRowContext(ctx, userColumns+" WHERE id = $1", id))
 }
 
 // GetUserByEmail busca uma conta pelo e-mail.
 func (s *Store) GetUserByEmail(ctx context.Context, email string) (User, error) {
-	return s.scanUser(s.DB.QueryRowContext(ctx, userColumns+" WHERE email = ?", email))
+	return s.scanUser(s.DB.QueryRowContext(ctx, userColumns+" WHERE email = $1", email))
 }
 
 // ListUsers devolve todas as contas, ordenadas por e-mail.
@@ -77,7 +78,7 @@ func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
 	for rows.Next() {
 		var u User
 		var hash sql.NullString
-		var disabledAt sql.NullString
+		var disabledAt sql.NullTime
 		if err := rows.Scan(&u.ID, &u.Email, &u.DisplayName, &hash, &u.Role, &u.MaxLabs, &disabledAt, &u.CreatedAt); err != nil {
 			return nil, fmt.Errorf("ler usuário: %w", err)
 		}
@@ -91,7 +92,7 @@ func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
 // SetPasswordHash grava a senha de uma conta, usado ao aceitar um convite.
 func (s *Store) SetPasswordHash(ctx context.Context, userID, hash string) error {
 	res, err := s.DB.ExecContext(ctx,
-		`UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?`, hash, userID)
+		`UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2`, hash, userID)
 	if err != nil {
 		return fmt.Errorf("gravar senha do usuário %s: %w", userID, err)
 	}
@@ -103,7 +104,7 @@ const userColumns = `SELECT id, email, display_name, password_hash, role, max_la
 func (s *Store) scanUser(row *sql.Row) (User, error) {
 	var u User
 	var hash sql.NullString
-	var disabledAt sql.NullString
+	var disabledAt sql.NullTime
 
 	err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &hash, &u.Role, &u.MaxLabs, &disabledAt, &u.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {

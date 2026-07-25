@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // Estados possíveis de um lab.
@@ -19,19 +20,20 @@ const (
 // Lab é o registro de um lab provisionado. O estado real dos containers e
 // redes vive nas labels do Docker; aqui fica só o que não cabe em label.
 type Lab struct {
-	ID          string
-	Slug        string
-	OwnerID     string
-	Template    string
-	Status      string
-	TTLHours    int
-	LastSeenAt  string
-	CreatedAt   string
-	DestroyedAt string // vazio enquanto ativo
+	ID         string
+	Slug       string
+	OwnerID    string
+	Template   string
+	Status     string
+	TTLHours   int
+	LastSeenAt time.Time
+	CreatedAt  time.Time
+	// DestroyedAt fica zerado enquanto o lab está ativo.
+	DestroyedAt time.Time
 }
 
 // Active informa se o lab ainda não foi destruído.
-func (l Lab) Active() bool { return l.DestroyedAt == "" }
+func (l Lab) Active() bool { return l.DestroyedAt.IsZero() }
 
 // CreateLab registra um lab recém-provisionado.
 func (s *Store) CreateLab(ctx context.Context, l Lab) error {
@@ -44,7 +46,7 @@ func (s *Store) CreateLab(ctx context.Context, l Lab) error {
 
 	_, err := s.DB.ExecContext(ctx,
 		`INSERT INTO labs (id, slug, owner_id, template, status, ttl_hours)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
+		 VALUES ($1, $2, $3, $4, $5, $6)`,
 		l.ID, l.Slug, l.OwnerID, l.Template, l.Status, l.TTLHours)
 	if err != nil {
 		return fmt.Errorf("registrar lab %s: %w", l.Slug, err)
@@ -54,12 +56,12 @@ func (s *Store) CreateLab(ctx context.Context, l Lab) error {
 
 // GetLab busca um lab pelo ID.
 func (s *Store) GetLab(ctx context.Context, id string) (Lab, error) {
-	return s.scanLab(s.DB.QueryRowContext(ctx, labColumns+" WHERE id = ?", id))
+	return s.scanLab(s.DB.QueryRowContext(ctx, labColumns+" WHERE id = $1", id))
 }
 
 // GetLabBySlug busca um lab pelo slug, que é o identificador visível ao aluno.
 func (s *Store) GetLabBySlug(ctx context.Context, slug string) (Lab, error) {
-	return s.scanLab(s.DB.QueryRowContext(ctx, labColumns+" WHERE slug = ?", slug))
+	return s.scanLab(s.DB.QueryRowContext(ctx, labColumns+" WHERE slug = $1", slug))
 }
 
 // ListActiveLabs devolve os labs ainda não destruídos.
@@ -70,7 +72,7 @@ func (s *Store) ListActiveLabs(ctx context.Context) ([]Lab, error) {
 // ListLabsByOwner devolve os labs ativos de um usuário.
 func (s *Store) ListLabsByOwner(ctx context.Context, ownerID string) ([]Lab, error) {
 	return s.queryLabs(ctx,
-		labColumns+" WHERE owner_id = ? AND destroyed_at IS NULL ORDER BY created_at DESC", ownerID)
+		labColumns+" WHERE owner_id = $1 AND destroyed_at IS NULL ORDER BY created_at DESC", ownerID)
 }
 
 // CountActiveLabsByOwner conta os labs ativos de um usuário, para aplicar a
@@ -78,7 +80,7 @@ func (s *Store) ListLabsByOwner(ctx context.Context, ownerID string) ([]Lab, err
 func (s *Store) CountActiveLabsByOwner(ctx context.Context, ownerID string) (int, error) {
 	var n int
 	err := s.DB.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM labs WHERE owner_id = ? AND destroyed_at IS NULL`, ownerID).Scan(&n)
+		`SELECT COUNT(*) FROM labs WHERE owner_id = $1 AND destroyed_at IS NULL`, ownerID).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("contar labs ativos de %s: %w", ownerID, err)
 	}
@@ -90,13 +92,13 @@ func (s *Store) CountActiveLabsByOwner(ctx context.Context, ownerID string) (int
 func (s *Store) ListExpiredLabs(ctx context.Context) ([]Lab, error) {
 	return s.queryLabs(ctx, labColumns+
 		` WHERE destroyed_at IS NULL
-		    AND datetime(last_seen_at, '+' || ttl_hours || ' hours') < datetime('now')
+		    AND last_seen_at + make_interval(hours => ttl_hours) < now()
 		  ORDER BY last_seen_at`)
 }
 
 // UpdateLabStatus muda o estado de um lab.
 func (s *Store) UpdateLabStatus(ctx context.Context, id, status string) error {
-	res, err := s.DB.ExecContext(ctx, `UPDATE labs SET status = ? WHERE id = ?`, status, id)
+	res, err := s.DB.ExecContext(ctx, `UPDATE labs SET status = $1 WHERE id = $2`, status, id)
 	if err != nil {
 		return fmt.Errorf("atualizar estado do lab %s: %w", id, err)
 	}
@@ -107,7 +109,7 @@ func (s *Store) UpdateLabStatus(ctx context.Context, id, status string) error {
 // chamado quando o aluno abre um terminal ou interage com o lab.
 func (s *Store) TouchLab(ctx context.Context, id string) error {
 	res, err := s.DB.ExecContext(ctx,
-		`UPDATE labs SET last_seen_at = datetime('now') WHERE id = ? AND destroyed_at IS NULL`, id)
+		`UPDATE labs SET last_seen_at = now() WHERE id = $1 AND destroyed_at IS NULL`, id)
 	if err != nil {
 		return fmt.Errorf("renovar atividade do lab %s: %w", id, err)
 	}
@@ -118,8 +120,8 @@ func (s *Store) TouchLab(ctx context.Context, id string) error {
 // não é erro, já que a destruição pode ser reprocessada.
 func (s *Store) MarkDestroyed(ctx context.Context, id string) error {
 	_, err := s.DB.ExecContext(ctx,
-		`UPDATE labs SET destroyed_at = datetime('now'), status = ?
-		 WHERE id = ? AND destroyed_at IS NULL`, LabStopped, id)
+		`UPDATE labs SET destroyed_at = now(), status = $1
+		 WHERE id = $2 AND destroyed_at IS NULL`, LabStopped, id)
 	if err != nil {
 		return fmt.Errorf("marcar lab %s como destruído: %w", id, err)
 	}
@@ -138,12 +140,12 @@ func (s *Store) queryLabs(ctx context.Context, query string, args ...any) ([]Lab
 	var out []Lab
 	for rows.Next() {
 		var l Lab
-		var destroyed sql.NullString
+		var destroyed sql.NullTime
 		if err := rows.Scan(&l.ID, &l.Slug, &l.OwnerID, &l.Template, &l.Status,
 			&l.TTLHours, &l.LastSeenAt, &l.CreatedAt, &destroyed); err != nil {
 			return nil, fmt.Errorf("ler lab: %w", err)
 		}
-		l.DestroyedAt = destroyed.String
+		l.DestroyedAt = destroyed.Time
 		out = append(out, l)
 	}
 	return out, rows.Err()
@@ -151,7 +153,7 @@ func (s *Store) queryLabs(ctx context.Context, query string, args ...any) ([]Lab
 
 func (s *Store) scanLab(row *sql.Row) (Lab, error) {
 	var l Lab
-	var destroyed sql.NullString
+	var destroyed sql.NullTime
 
 	err := row.Scan(&l.ID, &l.Slug, &l.OwnerID, &l.Template, &l.Status,
 		&l.TTLHours, &l.LastSeenAt, &l.CreatedAt, &destroyed)
@@ -162,6 +164,6 @@ func (s *Store) scanLab(row *sql.Row) (Lab, error) {
 		return Lab{}, fmt.Errorf("ler lab: %w", err)
 	}
 
-	l.DestroyedAt = destroyed.String
+	l.DestroyedAt = destroyed.Time
 	return l, nil
 }

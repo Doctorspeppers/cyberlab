@@ -7,6 +7,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"text/tabwriter"
 
 	"golang.org/x/term"
+	_ "modernc.org/sqlite" // só para o comando migrate-sqlite ler o banco antigo
 
 	"github.com/Doctorspeppers/cyberlab/internal/auth"
 	"github.com/Doctorspeppers/cyberlab/internal/config"
@@ -66,6 +68,9 @@ Exposição de portas:
   expose rm <slug> <id>
   reap                            remove agora os labs expirados
 
+Manutenção:
+  migrate-sqlite <arquivo.db>     traz contas e chaves do banco SQLite antigo
+
 Ambiente:
   CYBERLAB_DB          banco SQLite        (padrão ./data/cyberlab.db)
   CYBERLAB_TEMPLATES   catálogo            (padrão ./templates)
@@ -107,6 +112,8 @@ func run() error {
 		return cmdNet(ctx, os.Args[2:])
 	case "expose":
 		return cmdExpose(ctx, os.Args[2:])
+	case "migrate-sqlite":
+		return cmdMigrateSQLite(ctx, os.Args[2:])
 	case "reap":
 		return cmdReap(ctx)
 	default:
@@ -146,7 +153,7 @@ func open(ctx context.Context, withDocker bool) (*app, error) {
 	// erros, para não poluir a saída dos comandos.
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 
-	st, err := store.Open(ctx, cfg.DBPath)
+	st, err := store.Open(ctx, cfg.DBDSN)
 	if err != nil {
 		return nil, err
 	}
@@ -715,6 +722,35 @@ func cmdExpose(ctx context.Context, args []string) error {
 	default:
 		return fmt.Errorf("subcomando de expose desconhecido: %s", args[0])
 	}
+}
+
+// cmdMigrateSQLite traz os dados do banco antigo para o Postgres.
+func cmdMigrateSQLite(ctx context.Context, args []string) error {
+	if len(args) < 1 {
+		return errors.New("uso: cyberlab migrate-sqlite <arquivo.db>")
+	}
+
+	a, err := open(ctx, false)
+	if err != nil {
+		return err
+	}
+	defer a.close()
+
+	// O driver do SQLite só é carregado aqui, no único comando que precisa
+	// dele — o resto do sistema já não fala SQLite.
+	rep, err := a.store.ImportFromSQLite(ctx, args[0], func(path string) (*sql.DB, error) {
+		return sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)")
+	})
+	if err != nil {
+		return err
+	}
+
+	fmt.Printf("importados: %d usuário(s), %d chave(s) SSH, %d convite(s)\n",
+		rep.Users, rep.SSHKeys, rep.Invites)
+	if rep.Ignorados > 0 {
+		fmt.Printf("ignorados: %d usuário(s) que já existiam no destino\n", rep.Ignorados)
+	}
+	return nil
 }
 
 func cmdReap(ctx context.Context) error {

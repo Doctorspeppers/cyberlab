@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/Doctorspeppers/cyberlab/internal/auth"
 	"github.com/Doctorspeppers/cyberlab/internal/store"
@@ -209,7 +210,7 @@ func (s *Server) handleListSSHKeys(w http.ResponseWriter, r *http.Request) {
 			"id":          k.ID,
 			"label":       k.Label,
 			"fingerprint": k.Fingerprint,
-			"created_at":  k.CreatedAt,
+			"created_at":  k.CreatedAt.Format(time.RFC3339),
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

@@ -47,6 +47,7 @@ CYBERLAB_DOMAIN=labs.seudominio.com
 CLOUDFLARE_DNS_API_TOKEN=<o token do passo 3>
 ACME_EMAIL=voce@seudominio.com
 DOCKER_GID=<saída de: getent group docker | cut -d: -f3>
+POSTGRES_PASSWORD=<uma senha forte, gerada agora>
 TZ=America/Sao_Paulo
 
 # Terminal no navegador e topologia ao vivo usam WebSocket, que não funciona
@@ -80,7 +81,21 @@ falha reclamando de variável ausente.
 A primeira emissão de certificado leva um ou dois minutos. Quando o log do
 Traefik parar de falar em ACME, `https://labs.seudominio.com` responde.
 
-## 6. Primeiro instrutor
+## 6. Vindo de uma instalação com SQLite
+
+Se você já rodava a versão anterior, traga as contas antes de criar qualquer
+usuário novo:
+
+```bash
+docker compose --env-file .env -f deploy/docker-compose.prod.yml exec cyberlabd \
+  cyberlab migrate-sqlite /data/cyberlab.db
+```
+
+Traz contas, chaves SSH e convites pendentes. Não traz labs: o estado deles vive
+nas labels do Docker, e os que estiverem no ar são reconhecidos sozinhos. O
+comando é idempotente — rodar de novo não duplica nada.
+
+## 7. Primeiro instrutor
 
 O primeiro instrutor não tem quem o convide, então é criado pela CLI dentro do
 container:
@@ -95,7 +110,7 @@ docker compose --env-file .env -f deploy/docker-compose.prod.yml exec -T cyberla
 
 Daí em diante, tudo pelo painel: os alunos entram por link de convite.
 
-## 7. Firewall — leia antes de considerar seguro
+## 8. Firewall — leia antes de considerar seguro
 
 **A publicação de porta do Docker usa DNAT e é avaliada antes do ufw.** Um
 `ufw deny` numa porta de container não bloqueia nada; apenas parece bloquear.
@@ -133,7 +148,7 @@ sudo ufw allow 30000:32000/tcp   # faixa das portas publicadas pelos labs
 sudo ufw enable
 ```
 
-## 8. Proteção do bastion
+## 9. Proteção do bastion
 
 A porta 2222 fica exposta e recebe varredura constante. O bastion só aceita
 chave pública — não há senha para adivinhar —, mas limitar a taxa evita o ruído
@@ -153,25 +168,28 @@ EOF
 sudo systemctl restart fail2ban
 ```
 
-## 9. Backup
+## 10. Backup
 
 Dois volumes importam. O `acme.json` guarda o certificado; perdê-lo apenas
 força uma reemissão, mas o Let's Encrypt tem limite de taxa, então vale
 guardar.
 
+O banco é PostgreSQL, então o backup é um dump — não dá para copiar arquivo com
+o serviço no ar:
+
 ```bash
-docker run --rm \
-  -v cyberlab_cyberlab-data:/data:ro \
-  -v cyberlab_traefik-acme:/acme:ro \
-  -v "$PWD/backup:/backup" \
-  alpine tar czf /backup/cyberlab-$(date +%F).tar.gz /data /acme
+mkdir -p backup
+docker compose --env-file .env -f deploy/docker-compose.prod.yml exec -T postgres \
+  pg_dump -U cyberlab cyberlab | gzip > backup/cyberlab-$(date +%F).sql.gz
+
+docker run --rm -v cyberlab_traefik-acme:/acme:ro -v "$PWD/backup:/backup" \
+  alpine tar czf /backup/acme-$(date +%F).tar.gz /acme
 ```
 
-O banco usa WAL, então copiar o arquivo com o serviço no ar pode pegar um
-estado parcial. Para backup consistente, pare o `cyberlabd` durante a cópia, ou
-use `sqlite3 .backup`.
+Restaurar é `gunzip -c ... | psql -U cyberlab cyberlab` num banco vazio. As
+migrations não precisam rodar antes: o dump traz o schema.
 
-## 10. Atualizar
+## 11. Atualizar
 
 ```bash
 git pull
