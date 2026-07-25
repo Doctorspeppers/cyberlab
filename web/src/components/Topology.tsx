@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ReactFlow,
   Background,
@@ -71,6 +71,22 @@ function NetworkNode({ data }: NodeProps & { data: NetData }) {
 
 const nodeTypes = { host: HostNode, network: NetworkNode };
 
+/** Acompanha a preferência de tema do sistema, para o grafo seguir a página. */
+function useColorMode(): "light" | "dark" {
+  const [dark, setDark] = useState(
+    () => typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+
+  useEffect(() => {
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (e: MediaQueryListEvent) => setDark(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  return dark ? "dark" : "light";
+}
+
 /* Grafo ------------------------------------------------------------------ */
 
 interface Props {
@@ -88,6 +104,11 @@ interface Props {
  * de aula, com poucos nós, isso já produz um diagrama legível.
  */
 export function TopologyGraph({ topology, onConnectNode, onDisconnectNode, readOnly }: Props) {
+  // O React Flow traz controles com estilo claro fixo. Sem informar o modo,
+  // no tema escuro os ícones ficam escuros sobre fundo escuro — botões
+  // aparentemente vazios.
+  const colorMode = useColorMode();
+
   const { nodes, edges } = useMemo(() => {
     const netIndex = new Map(topology.networks.map((n, i) => [n.name, i]));
 
@@ -165,6 +186,7 @@ export function TopologyGraph({ topology, onConnectNode, onDisconnectNode, readO
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        colorMode={colorMode}
         onConnect={handleConnect}
         onEdgesDelete={handleDelete}
         fitView

@@ -107,3 +107,39 @@
 .react-flow__attribution {
   display: none;
 }
+
+/* Os controles do React Flow trazem cores próprias, claras por padrão. Amarrar
+   ao tema aqui garante contraste nos dois modos, independente do que a
+   biblioteca decida em versões futuras. */
+.react-flow__controls {
+  box-shadow: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.react-flow__controls-button {
+  background: var(--color-card);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-foreground);
+  width: 26px;
+  height: 26px;
+}
+
+.react-flow__controls-button:last-child {
+  border-bottom: none;
+}
+
+.react-flow__controls-button:hover {
+  background: var(--color-muted);
+}
+
+.react-flow__controls-button svg {
+  fill: currentColor;
+  max-width: 12px;
+  max-height: 12px;
+}
+
+.react-flow__controls-button:disabled {
+  opacity: 0.4;
+}
