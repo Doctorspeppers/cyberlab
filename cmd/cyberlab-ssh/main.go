@@ -78,7 +78,13 @@ func run(log *slog.Logger) error {
 	}
 	streamer := &execstream.Streamer{Docker: dc, Store: st, Manager: manager, Log: log}
 
-	b := &bastion{store: st, exec: streamer, log: log}
+	b := &bastion{
+		store:      st,
+		exec:       streamer,
+		log:        log,
+		publicHost: cfg.SSHPublicHost,
+		publicPort: cfg.SSHPublicPort,
+	}
 
 	srv, err := wish.NewServer(
 		wish.WithAddress(cfg.SSHAddr),
@@ -123,6 +129,13 @@ type bastion struct {
 	store *store.Store
 	exec  *execstream.Streamer
 	log   *slog.Logger
+
+	// publicHost e publicPort são o endereço pelo qual o aluno chega. Não dá
+	// para deduzi-los da sessão: dentro do container, LocalAddr é o IP da
+	// rede do Docker e a porta é a interna, então o menu sugeriria um comando
+	// que não conecta de lugar nenhum.
+	publicHost string
+	publicPort int
 }
 
 // authenticate resolve o usuário pela impressão digital da chave oferecida.
@@ -252,7 +265,14 @@ func (b *bastion) menu(sess ssh.Session, user store.User) {
 		return
 	}
 
-	host := hostFromSession(sess)
+	host := b.publicHost
+	if host == "" {
+		host = "labs.exemplo.com"
+	}
+	port := b.publicPort
+	if port == 0 {
+		port = 2222
+	}
 
 	for _, l := range labs {
 		nodes, err := b.exec.ListNodes(ctx, user.ID, l.Slug)
@@ -261,23 +281,11 @@ func (b *bastion) menu(sess ssh.Session, user store.User) {
 		}
 		fmt.Fprintf(sess, "  %s  (%s)\r\n", l.Slug, l.Template)
 		for _, n := range nodes {
-			fmt.Fprintf(sess, "    ssh -p 2222 %s-%s@%s\r\n", l.Slug, n, host)
+			fmt.Fprintf(sess, "    ssh -p %d %s-%s@%s\r\n", port, l.Slug, n, host)
 		}
 		fmt.Fprint(sess, "\r\n")
 	}
 
 	fmt.Fprint(sess, "  Conecte usando uma das linhas acima para cair direto no container.\r\n\r\n")
 	sess.Exit(0)
-}
-
-// hostFromSession devolve o host pelo qual o aluno chegou, para os comandos
-// sugeridos serem copiáveis em vez de genéricos.
-func hostFromSession(sess ssh.Session) string {
-	if h := sess.LocalAddr().String(); h != "" {
-		if i := strings.LastIndex(h, ":"); i > 0 {
-			return h[:i]
-		}
-		return h
-	}
-	return "labs.exemplo.com"
 }
