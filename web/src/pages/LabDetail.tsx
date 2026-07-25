@@ -135,8 +135,9 @@ export function LabDetailPage() {
       <Alert variant="accent" className="flex items-start gap-2">
         <Info className="mt-0.5 size-4 shrink-0" />
         <span>
-          Arraste do ponto de um host até uma rede para conectá-lo ao vivo. Selecione uma linha e
-          aperte Delete para desconectar. O container não é recriado em nenhum dos dois casos.
+          Arraste do ponto de um host até uma rede para conectá-lo ao vivo, e clique no × sobre a
+          linha para desconectar. O container não é recriado em nenhum dos dois casos — é o mesmo
+          que o Docker faz com <code className="font-mono">network connect</code>.
         </span>
       </Alert>
 

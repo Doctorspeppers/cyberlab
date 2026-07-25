@@ -2,16 +2,20 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ReactFlow,
   Background,
+  BaseEdge,
   Controls,
+  EdgeLabelRenderer,
   Handle,
   Position,
+  getBezierPath,
   type Edge,
+  type EdgeProps,
   type Node,
   type Connection,
   type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { Server, Network, Lock, Globe } from "lucide-react";
+import { Server, Network, Lock, Globe, X } from "lucide-react";
 import type { Topology } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -70,6 +74,73 @@ function NetworkNode({ data }: NodeProps & { data: NetData }) {
 }
 
 const nodeTypes = { host: HostNode, network: NetworkNode };
+
+/* Aresta com botão de desconectar ---------------------------------------- */
+
+type EdgeData = {
+  ipv4: string;
+  onDisconnect?: () => void;
+};
+
+/**
+ * Liga host a rede mostrando o IP e um botão de desconectar.
+ *
+ * O botão existe porque selecionar a linha e apertar Delete — o gesto padrão
+ * do React Flow — não é descobrível nem funciona em quem opera o painel sem
+ * teclado, projetando numa tela.
+ */
+function LabEdge({
+  id,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  sourcePosition,
+  targetPosition,
+  data,
+}: EdgeProps & { data?: EdgeData }) {
+  const [path, labelX, labelY] = getBezierPath({
+    sourceX,
+    sourceY,
+    sourcePosition,
+    targetX,
+    targetY,
+    targetPosition,
+  });
+
+  const [host, net] = id.split("->");
+
+  return (
+    <>
+      <BaseEdge id={id} path={path} />
+      <EdgeLabelRenderer>
+        <div
+          className="nodrag nopan pointer-events-auto absolute flex items-center gap-1"
+          style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
+        >
+          {data?.ipv4 && (
+            <span className="rounded bg-background px-1 font-mono text-[10px] text-muted-foreground">
+              {data.ipv4}
+            </span>
+          )}
+          {data?.onDisconnect && (
+            <button
+              type="button"
+              onClick={data.onDisconnect}
+              title={`Desconectar ${host} da rede ${net}`}
+              aria-label={`Desconectar ${host} da rede ${net}`}
+              className="grid size-5 place-items-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:border-destructive hover:bg-destructive hover:text-destructive-foreground"
+            >
+              <X className="size-3" />
+            </button>
+          )}
+        </div>
+      </EdgeLabelRenderer>
+    </>
+  );
+}
+
+const edgeTypes = { lab: LabEdge };
 
 /** Acompanha a preferência de tema do sistema, para o grafo seguir a página. */
 function useColorMode(): "light" | "dark" {
@@ -144,18 +215,22 @@ export function TopologyGraph({ topology, onConnectNode, onDisconnectNode, readO
       for (const net of host.networks) {
         links.push({
           id: `${host.name}->${net.name}`,
+          type: "lab",
           source: `host:${host.name}`,
           target: `net:${net.name}`,
-          label: net.ipv4,
-          labelStyle: { fontSize: 10, fill: "var(--color-muted-foreground)" },
-          labelBgStyle: { fill: "var(--color-background)" },
           deletable: !readOnly,
+          data: {
+            ipv4: net.ipv4,
+            onDisconnect: readOnly
+              ? undefined
+              : () => onDisconnectNode(host.name, net.name),
+          },
         });
       }
     }
 
     return { nodes: [...netNodes, ...hostNodes], edges: links };
-  }, [topology, readOnly]);
+  }, [topology, readOnly, onDisconnectNode]);
 
   // Ligar um host a uma rede arrastando entre os pontos de conexão é o gesto
   // que a aula usa para demonstrar segmentação e pivoting.
@@ -186,6 +261,7 @@ export function TopologyGraph({ topology, onConnectNode, onDisconnectNode, readO
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         colorMode={colorMode}
         onConnect={handleConnect}
         onEdgesDelete={handleDelete}
