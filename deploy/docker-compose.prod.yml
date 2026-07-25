@@ -111,6 +111,11 @@ services:
     environment:
       CYBERLAB_SSH_ADDR: 0.0.0.0:2222
       CYBERLAB_SSH_PORT: ${CYBERLAB_SSH_PORT:-2222}
+      # O bastion monta os comandos que o aluno copia do menu, então precisa
+      # saber o endereço público — dentro do container ele só enxergaria o IP
+      # da rede do Docker.
+      CYBERLAB_DOMAIN: ${CYBERLAB_DOMAIN}
+      CYBERLAB_SSH_PUBLIC_HOST: ${CYBERLAB_SSH_PUBLIC_HOST:-}
       CYBERLAB_PREFIX: ${CYBERLAB_PREFIX:-cl}
       TZ: ${TZ:-America/Sao_Paulo}
 
