@@ -87,12 +87,24 @@ Regras para tráfego de container têm de ir na cadeia `DOCKER-USER`.
 
 ```bash
 sudo ./deploy/firewall/docker-user.sh apply
-sudo ./deploy/firewall/docker-user.sh show
+sudo ./deploy/firewall/docker-user.sh test    # confirma que isolou sem derrubar
 ```
+
+O subcomando `test` não é opcional. Ele verifica as duas propriedades que
+precisam coexistir: o container **não** alcança rede privada nem os metadados
+da nuvem, e **continua** alcançando a internet. Uma regra ampla demais passa na
+inspeção visual e só aparece quando alguém tenta acessar de fora.
 
 Isso impede que um container de lab alcance faixas privadas, o próprio host e o
 endpoint de metadados da nuvem. Sem essa regra, comprometer o DVWA do exercício
 é o primeiro passo para comprometer o VPS.
+
+**Não filtre só por destino.** Depois do DNAT que publica uma porta, o destino
+do pacote é o IP do container — que é privado. Uma regra `-d 172.16.0.0/12 -j
+DROP` casa com isso e mata toda conexão nova vinda de fora, enquanto as já
+estabelecidas continuam pela regra de conntrack. O sintoma engana: o serviço
+responde de dentro do host e some para o mundo. Por isso as regras do script
+casam pela interface de entrada e de saída, e não apenas pelo destino.
 
 No ufw, libere apenas o que é seu:
 

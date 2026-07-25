@@ -68,6 +68,15 @@ type Config struct {
 	// WebSocket funcionar em navegador. Desligado por padrão.
 	ForceHTTP1 bool
 
+	// SSHPublicPort é a porta do bastion vista de fora. Difere da porta em
+	// que ele escuta quando o compose republica noutra — o que acontece
+	// sempre que o provedor bloqueia a 2222.
+	SSHPublicPort int
+
+	// SSHPublicHost é o host que o aluno usa no comando ssh. Vazio deriva do
+	// domínio dos labs.
+	SSHPublicHost string
+
 	// PortMin e PortMax delimitam a faixa de portas de host usada pelos modos
 	// TCP. Faixa dedicada mantém previsível o que liberar no firewall.
 	PortMin int
@@ -97,6 +106,8 @@ func Load() (Config, error) {
 		TraefikContainer:    env("CYBERLAB_TRAEFIK_CONTAINER", "traefik"),
 		PanelService:        env("CYBERLAB_PANEL_SERVICE", "cyberlabd:8080"),
 		ForceHTTP1:          os.Getenv("CYBERLAB_FORCE_HTTP1") == "true",
+		SSHPublicPort:       2222,
+		SSHPublicHost:       os.Getenv("CYBERLAB_SSH_PUBLIC_HOST"),
 		PortMin:             30000,
 		PortMax:             32000,
 		ShutdownTimeout:     15 * time.Second,
@@ -113,7 +124,11 @@ func Load() (Config, error) {
 	for _, p := range []struct {
 		key string
 		dst *int
-	}{{"CYBERLAB_PORT_MIN", &c.PortMin}, {"CYBERLAB_PORT_MAX", &c.PortMax}} {
+	}{
+		{"CYBERLAB_PORT_MIN", &c.PortMin},
+		{"CYBERLAB_PORT_MAX", &c.PortMax},
+		{"CYBERLAB_SSH_PORT", &c.SSHPublicPort},
+	} {
 		if v := os.Getenv(p.key); v != "" {
 			n, err := strconv.Atoi(v)
 			if err != nil || n < 1 || n > 65535 {
@@ -124,6 +139,10 @@ func Load() (Config, error) {
 	}
 	if c.PortMax < c.PortMin {
 		return Config{}, fmt.Errorf("CYBERLAB_PORT_MAX (%d) não pode ser menor que CYBERLAB_PORT_MIN (%d)", c.PortMax, c.PortMin)
+	}
+
+	if c.SSHPublicHost == "" {
+		c.SSHPublicHost = c.Domain
 	}
 
 	if c.LabPrefix == "" {
