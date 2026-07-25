@@ -269,5 +269,13 @@ func (s *Server) labFromPath(w http.ResponseWriter, r *http.Request) (store.Lab,
 		return store.Lab{}, false
 	}
 
+	// O registro sobrevive à destruição para virar histórico, mas o lab já
+	// não existe no Docker. Sem esta checagem, abrir um link antigo devolvia
+	// 500 na tentativa de ler uma topologia que não existe mais.
+	if !l.Active() {
+		writeError(w, http.StatusNotFound, "este lab já foi destruído")
+		return store.Lab{}, false
+	}
+
 	return l, true
 }
