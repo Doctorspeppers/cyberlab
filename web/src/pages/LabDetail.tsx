@@ -1,14 +1,29 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Trash2, RefreshCw, Info, SquareTerminal as TerminalIcon } from "lucide-react";
+import {
+  ArrowLeft,
+  Trash2,
+  RefreshCw,
+  Info,
+  SquareTerminal as TerminalIcon,
+  Users,
+} from "lucide-react";
 import { api, subscribeToEvents } from "@/lib/api";
 import { useConfig } from "@/lib/useConfig";
+import { useAuth } from "@/lib/auth";
 import { TopologyGraph } from "@/components/Topology";
 import { ContainerTerminal } from "@/components/Terminal";
+import { CoopTerminal } from "@/components/CoopTerminal";
 import { Exposures } from "@/components/Exposures";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Alert, Badge, Separator, Spinner } from "@/components/ui/primitives";
 
 export function LabDetailPage() {
@@ -19,6 +34,8 @@ export function LabDetailPage() {
   const [error, setError] = useState("");
   const [terminalNode, setTerminalNode] = useState<string | null>(null);
   const cfg = useConfig();
+  const { user } = useAuth();
+  const [coop, setCoop] = useState<Awaited<ReturnType<typeof api.shareTerminal>> | null>(null);
 
   const lab = useQuery({
     queryKey: ["lab", slug],
@@ -147,7 +164,29 @@ export function LabDetailPage() {
         onDisconnectNode={(node, network) => disconnectMut.mutate({ node, network })}
       />
 
-      {terminalNode && (
+      {coop && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">Terminal compartilhado</CardTitle>
+            <CardDescription>
+              Passe o código de entrada a quem for acompanhar. Todos veem quem está anexado — não
+              há como assistir sem aparecer na lista.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <CoopTerminal
+              session={coop}
+              meID={user?.id ?? ""}
+              onClose={() => {
+                api.closeSession(coop.id).catch(() => {});
+                setCoop(null);
+              }}
+            />
+          </CardContent>
+        </Card>
+      )}
+
+      {terminalNode && !coop && (
         <Card>
           <CardHeader className="flex-row items-center justify-between">
             <CardTitle className="text-sm">Terminal</CardTitle>
@@ -177,15 +216,34 @@ export function LabDetailPage() {
                   <Badge variant={n.state === "running" ? "success" : "destructive"}>
                     {n.state}
                   </Badge>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="ml-auto"
-                    disabled={n.state !== "running"}
-                    onClick={() => setTerminalNode(n.name)}
-                  >
-                    <TerminalIcon /> Terminal
-                  </Button>
+                  <div className="ml-auto flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={n.state !== "running"}
+                      onClick={() => {
+                        setCoop(null);
+                        setTerminalNode(n.name);
+                      }}
+                    >
+                      <TerminalIcon /> Terminal
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={n.state !== "running"}
+                      title="Abre um terminal que outra pessoa pode acompanhar"
+                      onClick={() => {
+                        setTerminalNode(null);
+                        api
+                          .shareTerminal(slug, n.name)
+                          .then(setCoop)
+                          .catch((e) => setError(e instanceof Error ? e.message : "falhou"));
+                      }}
+                    >
+                      <Users /> Compartilhar
+                    </Button>
+                  </div>
                 </div>
                 <div className="font-mono text-xs text-muted-foreground">{n.image}</div>
                 <div className="font-mono text-xs text-muted-foreground">

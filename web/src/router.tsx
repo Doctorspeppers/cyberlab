@@ -8,6 +8,7 @@ import { Layout } from "@/components/Layout";
 import { LabsPage } from "@/pages/Labs";
 import { LabDetailPage } from "@/pages/LabDetail";
 import { SettingsPage } from "@/pages/Settings";
+import { SessionsPage } from "@/pages/Sessions";
 
 const rootRoute = createRootRoute({ component: Outlet });
 
@@ -29,6 +30,12 @@ const labDetailRoute = createRoute({
   component: LabDetailPage,
 });
 
+const sessionsRoute = createRoute({
+  getParentRoute: () => layoutRoute,
+  path: "/sessoes",
+  component: SessionsPage,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => layoutRoute,
   path: "/conta",
@@ -36,7 +43,7 @@ const settingsRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  layoutRoute.addChildren([labsRoute, labDetailRoute, settingsRoute]),
+  layoutRoute.addChildren([labsRoute, labDetailRoute, sessionsRoute, settingsRoute]),
 ]);
 
 export const router = createRouter({ routeTree });

@@ -95,6 +95,12 @@ func run(log *slog.Logger) error {
 
 	streamer := &execstream.Streamer{Docker: dc, Store: st, Manager: manager, Log: log}
 
+	// As sessões cooperativas vivem em memória neste processo. Encerrá-las no
+	// shutdown avisa os participantes em vez de deixar o navegador deles
+	// tentando reconectar a algo que já não existe.
+	coop := execstream.NewRegistry(streamer, log)
+	defer coop.CloseAll()
+
 	exposer := &expose.Manager{
 		Docker:            dc,
 		Store:             st,
@@ -125,6 +131,7 @@ func run(log *slog.Logger) error {
 		Manager:       manager,
 		Reconciler:    reconciler,
 		Exec:          streamer,
+		Coop:          coop,
 		Expose:        exposer,
 		Log:           log,
 		Version:       version,

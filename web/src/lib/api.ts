@@ -82,6 +82,25 @@ export interface ClientConfig {
   domain: string;
 }
 
+export type CoopRole = "driver" | "viewer";
+
+export interface Participant {
+  user_id: string;
+  name: string;
+  role: CoopRole;
+}
+
+export interface SharedSession {
+  id: string;
+  join_code: string;
+  slug: string;
+  node: string;
+  owner_id: string;
+  driver: string;
+  started_at: string;
+  participants: Participant[];
+}
+
 export interface SSHKey {
   id: string;
   label: string;
@@ -193,6 +212,16 @@ export const api = {
 
   deleteExposure: (slug: string, id: string) =>
     request<void>(`/api/labs/${slug}/exposures/${id}`, { method: "DELETE" }),
+
+  shareTerminal: (slug: string, node: string) =>
+    request<SharedSession>(`/api/labs/${slug}/nodes/${node}/share`, { method: "POST" }),
+
+  listSessions: () => request<SharedSession[]>("/api/sessions"),
+
+  closeSession: (id: string) => request<void>(`/api/sessions/${id}`, { method: "DELETE" }),
+
+  takeDriver: (id: string) =>
+    request<SharedSession>(`/api/sessions/${id}/driver`, { method: "POST" }),
 
   listSSHKeys: () => request<SSHKey[]>("/api/ssh-keys"),
 

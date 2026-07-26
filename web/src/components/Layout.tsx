@@ -1,5 +1,5 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { ShieldCheck, LogOut, Boxes, Settings as SettingsIcon } from "lucide-react";
+import { ShieldCheck, LogOut, Boxes, Users, Settings as SettingsIcon } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/primitives";
@@ -11,6 +11,7 @@ export function Layout() {
 
   const links = [
     { to: "/", label: "Labs", icon: Boxes, active: path === "/" || path.startsWith("/labs") },
+    { to: "/sessoes", label: "Compartilhados", icon: Users, active: path === "/sessoes" },
     { to: "/conta", label: "Conta", icon: SettingsIcon, active: path === "/conta" },
   ];
 

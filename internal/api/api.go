@@ -27,6 +27,7 @@ type Server struct {
 	Manager    *lab.Manager
 	Reconciler *lab.Reconciler
 	Exec       *execstream.Streamer
+	Coop       *execstream.Registry
 	Expose     *expose.Manager
 	Log        *slog.Logger
 
@@ -94,6 +95,11 @@ func (s *Server) Routes() http.Handler {
 				r.Post("/labs/{slug}/connect", s.handleNetworkOp(true))
 				r.Post("/labs/{slug}/disconnect", s.handleNetworkOp(false))
 
+				r.Get("/sessions", s.handleListSessions)
+				r.Post("/labs/{slug}/nodes/{node}/share", s.handleShareTerminal)
+				r.Delete("/sessions/{id}", s.handleCloseSession)
+				r.Post("/sessions/{id}/driver", s.handleTakeDriver)
+
 				r.Get("/labs/{slug}/exposures", s.handleListExposures)
 				r.Post("/labs/{slug}/exposures", s.handleCreateExposure)
 				r.Delete("/labs/{slug}/exposures/{id}", s.handleDeleteExposure)
@@ -110,6 +116,7 @@ func (s *Server) Routes() http.Handler {
 		// natureza, e cortá-las a cada 30s derrubaria terminal e topologia.
 		r.With(s.requireAuth).Get("/events", s.handleEvents)
 		r.With(s.requireAuth).Get("/labs/{slug}/nodes/{node}/terminal", s.handleTerminal)
+		r.With(s.requireAuth).Get("/sessions/{id}/attach", s.handleAttachSession)
 
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "rota não encontrada")
