@@ -145,6 +145,15 @@ func (p *Provisioner) createNetworks(
 	networks := make(map[string]string, len(t.Networks)+1)
 
 	for _, n := range t.Networks {
+		if n.Shared {
+			id, err := p.ensureSharedNetwork(ctx, namer, n, log)
+			if err != nil {
+				return nil, err
+			}
+			networks[n.Name] = id
+			continue
+		}
+
 		labels := dockerx.BaseLabels(labID, slug, ownerID, t.Name, dockerx.RoleNode)
 		spec := dockerx.NetworkSpec{
 			Name:     namer.Network(n.Name),
@@ -195,11 +204,71 @@ func (p *Provisioner) createNetworks(
 	return networks, nil
 }
 
+// ensureSharedNetwork devolve a rede compartilhada, criando-a se ainda não
+// existir. É o único ponto do provisionamento que reusa um objeto Docker em vez
+// de criar um novo, e há duas sutilezas que justificam o cuidado.
+//
+// A primeira é a corrida: numa aula, os alunos apertam "criar lab" ao mesmo
+// tempo, e dois provisionamentos podem passar pela busca antes de qualquer um
+// criar a rede. Quem perde a corrida recebe erro de nome duplicado, e a
+// resposta certa é buscar de novo — não falhar.
+//
+// A segunda são os labels. A rede recebe `managed` e `role=shared`, mas
+// deliberadamente **não** recebe `lab.id`: Destroy remove redes via
+// ListLabNetworks, que filtra por esse label, então a ausência dele é o que faz
+// um aluno destruir o próprio lab sem derrubar a rede da turma.
+func (p *Provisioner) ensureSharedNetwork(
+	ctx context.Context, namer Namer, n NetworkSpec, log *slog.Logger,
+) (string, error) {
+	name := namer.SharedNetwork(n.Name)
+
+	if id, err := p.Docker.FindNetworkByName(ctx, name); err != nil {
+		return "", err
+	} else if id != "" {
+		log.Debug("rede compartilhada reusada", "network", n.Name, "docker_name", name)
+		return id, nil
+	}
+
+	id, err := p.Docker.CreateNetwork(ctx, dockerx.NetworkSpec{
+		Name:     name,
+		Subnet:   n.Subnet,
+		Internal: n.Internal,
+		Labels: map[string]string{
+			dockerx.LabelManaged: "true",
+			dockerx.LabelRole:    dockerx.RoleShared,
+		},
+	})
+	if err == nil {
+		log.Info("rede compartilhada criada", "network", n.Name, "subnet", n.Subnet)
+		return id, nil
+	}
+
+	// Perdemos a corrida para outro lab: a rede que queríamos criar já existe,
+	// que é exatamente o estado desejado.
+	if existing, ferr := p.Docker.FindNetworkByName(ctx, name); ferr == nil && existing != "" {
+		log.Debug("rede compartilhada criada em paralelo por outro lab", "network", n.Name)
+		return existing, nil
+	}
+
+	// Diferente das redes por lab, aqui não há fallback de sub-rede: a faixa é
+	// combinada com quem varre a rede, então deixar o Docker escolher outra
+	// quebraria a descoberta sem nenhum sinal visível.
+	return "", err
+}
+
 func (p *Provisioner) createNodes(
 	ctx context.Context, t *Template, namer Namer,
 	labID, slug, ownerID string, networks map[string]string, log *slog.Logger,
 ) (map[string]string, error) {
 	nodes := make(map[string]string, len(t.Nodes))
+
+	// Quais redes são compartilhadas, para decidir o apelido de cada endpoint.
+	// Derivado do template aqui, e não recebido pronto, para não existir a
+	// possibilidade de chegar dessincronizado do mapa de redes.
+	shared := make(map[string]bool, len(t.Networks))
+	for _, n := range t.Networks {
+		shared[n.Name] = n.Shared
+	}
 
 	for _, node := range t.Nodes {
 		limits := t.EffectiveLimits(node)
@@ -234,9 +303,10 @@ func (p *Provisioner) createNodes(
 			Hostname: node.Name,
 			// O apelido de rede é o nome do nó: é o que faz `ping db`
 			// funcionar de dentro do lab, apesar do nome real do container
-			// carregar prefixo e slug.
+			// carregar prefixo e slug. Em rede compartilhada ele ganha o slug
+			// na frente — ver Namer.NetworkAlias.
 			PrimaryNetwork: networks[attach[0]],
-			Aliases:        []string{node.Name},
+			Aliases:        []string{namer.NetworkAlias(node.Name, shared[attach[0]])},
 			Capabilities:   node.Capabilities,
 			NanoCPUs:       nanoCPUs,
 			MemoryBytes:    memBytes,
@@ -248,7 +318,8 @@ func (p *Provisioner) createNodes(
 		nodes[node.Name] = id
 
 		for _, netName := range attach[1:] {
-			if err := p.Docker.ConnectNetwork(ctx, networks[netName], id, node.Name); err != nil {
+			alias := namer.NetworkAlias(node.Name, shared[netName])
+			if err := p.Docker.ConnectNetwork(ctx, networks[netName], id, alias); err != nil {
 				return nil, err
 			}
 		}

@@ -30,6 +30,10 @@ const (
 	RoleNode    = "node"
 	RoleSidecar = "sidecar"
 	RoleEgress  = "egress"
+	// RoleShared marca a rede compartilhada entre labs. Objetos com este papel
+	// deliberadamente não carregam LabelLabID: é o que os mantém fora do
+	// alcance de ListLabNetworks e, por consequência, da destruição de um lab.
+	RoleShared = "shared"
 )
 
 // Client é o acesso ao daemon Docker.

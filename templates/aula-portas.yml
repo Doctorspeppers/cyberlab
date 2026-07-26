@@ -1,0 +1,43 @@
+name: aula-portas
+description: AULA Portas — todos os alunos na mesma rede, se descobrindo e conversando por nc
+version: 1
+
+# Cenário de aula ao vivo, e o único da plataforma em que os alunos se
+# enxergam. Cada um sobe o próprio lab de um container e todos caem na mesma
+# rede `sala`, que sobrevive aos labs individuais.
+#
+# Roteiro: `descobrir` acha os colegas, `escutar 4444` abre a porta de um lado,
+# `conectar IP 4444` fecha a conversa do outro. O material dos scripts está em
+# github.com/Doctorspeppers/aula-portas, e o aluno consegue lê-los em
+# /opt/aula/bin de dentro do container.
+
+networks:
+  - name: sala
+    shared: true
+    # Faixa fixa e obrigatória: é o que o `descobrir` varre. Numa rede
+    # compartilhada a subnet não é preferência — se o Docker escolhesse outra,
+    # a varredura procuraria no lugar errado sem nenhum aviso.
+    subnet: 10.99.0.0/24
+    # Sem saída para a internet: a aula é sobre a rede local, e sem egress
+    # ninguém sai do exercício por engano.
+    internal: true
+    description: >-
+      A sala de aula. Todos os alunos da turma estão aqui, cada um com um IP
+      desta faixa. É onde vocês se descobrem e conversam.
+
+nodes:
+  - name: pc
+    image: cyberlab/aula-portas:1
+    networks: [sala]
+    shell: /bin/bash
+    # tcpdump precisa ler pacotes crus. Ver a própria conversa passando em
+    # texto claro é o melhor momento da aula, e o container está numa rede sem
+    # internet — a capability não alcança nada além da sala.
+    capabilities: [NET_RAW]
+
+limits:
+  cpus: "0.5"
+  memory: 256m
+  pids: 256
+
+ttl_hours: 4

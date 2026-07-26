@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/client"
 )
@@ -74,6 +75,29 @@ func (c *Client) DisconnectNetwork(ctx context.Context, networkID, containerID s
 		return nil
 	}
 	return fmt.Errorf("desconectar container %s da rede %s: %w", containerID, networkID, err)
+}
+
+// FindNetworkByName devolve o ID de uma rede pelo nome exato, ou string vazia
+// se ela não existir. Ausência não é erro: quem chama normalmente quer criar a
+// rede caso falte, e distinguir "não existe" de "falhou" no valor de retorno
+// evita ter que interpretar mensagem de erro.
+//
+// O filtro `name` do Docker casa por substring, então o resultado ainda precisa
+// ser conferido nome a nome — sem isso, procurar por `cl-shared-sala` também
+// acharia `cl-shared-sala-2`.
+func (c *Client) FindNetworkByName(ctx context.Context, name string) (string, error) {
+	nets, err := c.API.NetworkList(ctx, network.ListOptions{
+		Filters: filters.NewArgs(filters.Arg("name", name)),
+	})
+	if err != nil {
+		return "", fmt.Errorf("procurar rede %s: %w", name, err)
+	}
+	for _, n := range nets {
+		if n.Name == name {
+			return n.ID, nil
+		}
+	}
+	return "", nil
 }
 
 // ListLabNetworks devolve as redes de um lab.

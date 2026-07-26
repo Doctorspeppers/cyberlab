@@ -62,6 +62,77 @@ func TestNamer(t *testing.T) {
 	}
 }
 
+func TestSharedNetworkNaoLevaOSlug(t *testing.T) {
+	// É o mecanismo inteiro da rede de sala: dois labs distintos precisam
+	// chegar ao MESMO nome de rede, senão cada aluno cria a sua e ninguém se
+	// enxerga.
+	a := Namer{Prefix: "cl", Slug: "abc123"}
+	b := Namer{Prefix: "cl", Slug: "xyz789"}
+
+	if a.SharedNetwork("sala") != b.SharedNetwork("sala") {
+		t.Fatalf("labs diferentes geraram redes diferentes: %q e %q",
+			a.SharedNetwork("sala"), b.SharedNetwork("sala"))
+	}
+	if got := a.SharedNetwork("sala"); got != "cl-shared-sala" {
+		t.Errorf("SharedNetwork = %q, esperado \"cl-shared-sala\"", got)
+	}
+	// E não pode colidir com a rede por lab de mesmo nome lógico.
+	if a.SharedNetwork("sala") == a.Network("sala") {
+		t.Error("rede compartilhada e rede do lab têm o mesmo nome Docker")
+	}
+}
+
+func TestNetworkAliasEvitaColisaoEntreAlunos(t *testing.T) {
+	// Numa rede compartilhada, dois alunos com um nó chamado `pc` não podem
+	// receber o mesmo apelido: o DNS do Docker passaria a devolver um deles ao
+	// acaso, e `conectar` cairia na máquina errada.
+	a := Namer{Prefix: "cl", Slug: "abc123"}
+	b := Namer{Prefix: "cl", Slug: "xyz789"}
+
+	if a.NetworkAlias("pc", true) == b.NetworkAlias("pc", true) {
+		t.Fatalf("apelidos colidiram na rede compartilhada: %q", a.NetworkAlias("pc", true))
+	}
+	if got := a.NetworkAlias("pc", true); got != "abc123-pc" {
+		t.Errorf("apelido compartilhado = %q, esperado \"abc123-pc\"", got)
+	}
+
+	// Na rede do próprio lab o apelido continua sendo o nome do nó — é o que
+	// faz `ping banco` funcionar, e mudar isso quebraria todos os cenários.
+	if got := a.NetworkAlias("banco", false); got != "banco" {
+		t.Errorf("apelido em rede do lab = %q, esperado \"banco\"", got)
+	}
+}
+
+func TestLogicalNetworkName(t *testing.T) {
+	n := Namer{Prefix: "cl", Slug: "abc123"}
+
+	casos := []struct{ entrada, want string }{
+		{"cl-abc123-dmz", "dmz"},
+		{"cl-shared-sala", "sala"},
+		{"bridge", "bridge"}, // rede de fora passa intacta
+	}
+	for _, c := range casos {
+		if got := logicalNetworkName(c.entrada, n); got != c.want {
+			t.Errorf("logicalNetworkName(%q) = %q, esperado %q", c.entrada, got, c.want)
+		}
+	}
+}
+
+func TestPeerFromContainer(t *testing.T) {
+	n := Namer{Prefix: "cl", Slug: "abc123"}
+
+	casos := []struct{ entrada, want string }{
+		{"/cl-xyz789-pc", "xyz789-pc"}, // vizinho de outro lab
+		{"cl-abc123-pc", "abc123-pc"},  // o próprio
+		{"nginx", ""},                  // container de outro projeto no host
+	}
+	for _, c := range casos {
+		if got := peerFromContainer(c.entrada, n); got != c.want {
+			t.Errorf("peerFromContainer(%q) = %q, esperado %q", c.entrada, got, c.want)
+		}
+	}
+}
+
 func TestNodeFromContainer(t *testing.T) {
 	n := Namer{Prefix: "cl", Slug: "abc123"}
 

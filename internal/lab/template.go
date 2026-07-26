@@ -34,6 +34,14 @@ type NetworkSpec struct {
 	// Internal corta a saída para a internet e para a LAN do host. É o
 	// mecanismo de isolamento — o padrão recomendado para redes de lab.
 	Internal bool `yaml:"internal"`
+	// Shared tira a rede do namespace do lab: ela é criada uma vez, com nome
+	// global, e todos os labs que a declaram caem na mesma. É o que permite
+	// uma aula em que os alunos se enxergam.
+	//
+	// É a única exceção ao isolamento por aluno da plataforma, e por isso
+	// precisa ser declarada explicitamente — o padrão continua sendo rede por
+	// lab, onde o container de um aluno nunca alcança o de outro.
+	Shared bool `yaml:"shared"`
 }
 
 // NodeSpec é um container do lab.
@@ -143,10 +151,21 @@ func (t *Template) Validate() error {
 		if n.Name == egressNetworkName {
 			return fmt.Errorf("rede %q usa um nome reservado: a rede de egress é criada automaticamente para os nós com egress: true", n.Name)
 		}
+		if n.Name == sharedNetworkInfix {
+			return fmt.Errorf("rede %q usa um nome reservado: %q é o infixo que marca as redes compartilhadas", n.Name, sharedNetworkInfix)
+		}
 		if n.Subnet != "" {
 			if _, err := netip.ParsePrefix(n.Subnet); err != nil {
 				return fmt.Errorf("sub-rede %q da rede %q não é um CIDR válido: %w", n.Subnet, n.Name, err)
 			}
+		}
+
+		// Numa rede por lab a sub-rede é preferência: se colidir, o Docker
+		// escolhe outra e o lab sobe do mesmo jeito. Numa rede compartilhada
+		// isso não serve — a faixa é combinada de antemão com quem vai varrer
+		// a rede, e mudar sozinha quebraria a aula em silêncio.
+		if n.Shared && n.Subnet == "" {
+			return fmt.Errorf("rede compartilhada %q precisa declarar subnet: sem faixa fixa, quem varre a rede não sabe o que procurar", n.Name)
 		}
 	}
 

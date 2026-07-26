@@ -15,6 +15,11 @@ const egressNetworkName = "egress"
 // alcançar os nós com exposição HTTP. Usada a partir da fase 5.
 const edgeNetworkName = "edge"
 
+// sharedNetworkInfix ocupa, nas redes compartilhadas, a posição que o slug do
+// lab ocupa nas demais. Trocar o slug por uma constante é exatamente o que faz
+// dois labs distintos chegarem ao mesmo nome de rede — e portanto à mesma rede.
+const sharedNetworkInfix = "shared"
+
 // slugAlphabet evita caracteres ambíguos na leitura em voz alta durante a
 // aula: sem 0/o, 1/l/i.
 const slugAlphabet = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -51,6 +56,28 @@ func (n Namer) Container(node string) string {
 // Network devolve o nome de uma rede do lab.
 func (n Namer) Network(name string) string {
 	return fmt.Sprintf("%s-%s-%s", n.Prefix, n.Slug, name)
+}
+
+// SharedNetwork devolve o nome de uma rede compartilhada entre labs.
+//
+// Não leva o slug: é o mesmo nome para todo mundo, e é por isso que os
+// containers de alunos diferentes acabam na mesma rede.
+func (n Namer) SharedNetwork(name string) string {
+	return fmt.Sprintf("%s-%s-%s", n.Prefix, sharedNetworkInfix, name)
+}
+
+// NetworkAlias devolve o apelido DNS de um nó dentro de uma rede.
+//
+// Em rede por lab o apelido é o nome do nó, e é o que faz `ping banco` resolver
+// de dentro do lab. Numa rede compartilhada isso não pode valer: cada aluno tem
+// um nó com o mesmo nome, e vinte containers apelidados `pc` fariam o DNS do
+// Docker devolver um deles ao acaso. Ali o apelido leva o slug na frente, o que
+// o torna único e ainda identifica de quem é a máquina.
+func (n Namer) NetworkAlias(node string, shared bool) string {
+	if shared {
+		return fmt.Sprintf("%s-%s", n.Slug, node)
+	}
+	return node
 }
 
 // EgressNetwork devolve o nome da rede de saída do lab.

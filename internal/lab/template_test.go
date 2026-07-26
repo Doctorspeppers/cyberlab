@@ -92,6 +92,35 @@ nodes:
 			contains: "não está declarada",
 		},
 		{
+			nome: "rede compartilhada sem subnet",
+			yaml: `
+name: aula
+networks:
+  - name: sala
+    shared: true
+    internal: true
+nodes:
+  - name: pc
+    image: alpine
+    networks: [sala]
+`,
+			contains: "precisa declarar subnet",
+		},
+		{
+			nome: "rede usa o nome reservado das compartilhadas",
+			yaml: `
+name: aula
+networks:
+  - name: shared
+    subnet: 10.99.0.0/24
+nodes:
+  - name: pc
+    image: alpine
+    networks: [shared]
+`,
+			contains: "nome reservado",
+		},
+		{
 			nome: "nome de template com maiúscula",
 			yaml: `
 name: Exemplo

@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/docker/docker/api/types/network"
+
 	"github.com/Doctorspeppers/cyberlab/internal/dockerx"
 )
 
@@ -44,9 +46,13 @@ type NetworkState struct {
 	// pela própria plataforma.
 	Description string   `json:"description"`
 	ID          string   `json:"id"`
-	Subnet      string   `json:"subnet"`
-	Internal    bool     `json:"internal"`
-	Members     []string `json:"members"` // nomes dos nós conectados
+	Subnet   string `json:"subnet"`
+	Internal bool   `json:"internal"`
+	// Shared marca a rede que é compartilhada com labs de outros alunos. O
+	// painel precisa distinguir: é a única rede da topologia onde os vizinhos
+	// não são do próprio lab.
+	Shared  bool     `json:"shared"`
+	Members []string `json:"members"` // nomes dos nós conectados
 }
 
 // describeNetwork explica o papel de uma rede.
@@ -55,9 +61,23 @@ type NetworkState struct {
 // quando um nó pede saída ou quando um serviço é publicado. Sem explicação,
 // elas aparecem na topologia como caixas misteriosas justamente no diagrama
 // que a aula usa para ensinar segmentação.
-func describeNetwork(name string, fromTemplate string, internal bool) string {
+func describeNetwork(name string, fromTemplate string, internal, shared bool) string {
+	// O aviso de rede compartilhada é acrescentado mesmo quando o template já
+	// traz descrição, em vez de substituí-la. Ele não é um detalhe do cenário:
+	// é a exceção ao isolamento da plataforma, e quem escreveu o template pode
+	// simplesmente ter esquecido de mencionar.
+	const avisoCompartilhada = "Esta rede é COMPARTILHADA com os labs dos outros alunos: " +
+		"o que está aqui alcança as máquinas da turma inteira, e elas alcançam você. " +
+		"É a única rede da plataforma sem isolamento por aluno."
+
 	if fromTemplate != "" {
+		if shared {
+			return fromTemplate + " — " + avisoCompartilhada
+		}
 		return fromTemplate
+	}
+	if shared {
+		return avisoCompartilhada
 	}
 
 	switch name {
@@ -115,10 +135,12 @@ func (p *Provisioner) Inspect(ctx context.Context, labID string) (*Topology, err
 	// catálogo. Um lab de um template removido continua funcionando; só perde
 	// o texto explicativo.
 	descriptions := map[string]string{}
+	sharedNets := map[string]bool{}
 	if p.Catalog != nil {
 		if t, err := p.Catalog.Get(top.Template); err == nil {
 			for _, n := range t.Networks {
 				descriptions[n.Name] = n.Description
+				sharedNets[n.Name] = n.Shared
 			}
 		}
 	}
@@ -128,8 +150,25 @@ func (p *Provisioner) Inspect(ctx context.Context, labID string) (*Topology, err
 		return nil, err
 	}
 
+	// As redes compartilhadas não têm label de lab — é justamente o que as
+	// protege da destruição — e por isso não vêm em ListLabNetworks. Sem
+	// buscá-las à parte, a rede onde a turma inteira conversa some da
+	// topologia, e o nó apareceria conectado a nada.
+	for name, isShared := range sharedNets {
+		if !isShared {
+			continue
+		}
+		id, err := p.Docker.FindNetworkByName(ctx, namer.SharedNetwork(name))
+		if err != nil {
+			return nil, err
+		}
+		if id != "" {
+			networks = append(networks, network.Summary{ID: id, Name: namer.SharedNetwork(name)})
+		}
+	}
+
 	for _, n := range networks {
-		logical := stripPrefix(n.Name, namer)
+		logical := logicalNetworkName(n.Name, namer)
 		netNameByID[n.ID] = logical
 
 		detail, err := p.Docker.InspectNetwork(ctx, n.ID)
@@ -137,11 +176,13 @@ func (p *Provisioner) Inspect(ctx context.Context, labID string) (*Topology, err
 			return nil, err
 		}
 
+		isShared := sharedNets[logical]
 		state := NetworkState{
 			Name:        logical,
-			Description: describeNetwork(logical, descriptions[logical], detail.Internal),
+			Description: describeNetwork(logical, descriptions[logical], detail.Internal, isShared),
 			ID:          n.ID,
 			Internal:    detail.Internal,
+			Shared:      isShared,
 			Members:     []string{},
 		}
 		if len(detail.IPAM.Config) > 0 {
@@ -150,6 +191,16 @@ func (p *Provisioner) Inspect(ctx context.Context, labID string) (*Topology, err
 		for _, member := range detail.Containers {
 			if node := namer.NodeFromContainer(member.Name); node != "" {
 				state.Members = append(state.Members, node)
+				continue
+			}
+			// Numa rede compartilhada os vizinhos são de outros labs, então
+			// NodeFromContainer não os reconhece. Mostrá-los é o ponto do
+			// cenário — descobrir quem mais está na sala —, e o nome com slug
+			// é o mesmo apelido que responde no DNS.
+			if isShared {
+				if peer := peerFromContainer(member.Name, namer); peer != "" {
+					state.Members = append(state.Members, peer)
+				}
 			}
 		}
 		sort.Strings(state.Members)
@@ -326,4 +377,24 @@ func (p *Provisioner) resolve(ctx context.Context, labID, node, networkName stri
 // stripPrefix devolve o nome lógico de uma rede, removendo prefixo e slug.
 func stripPrefix(name string, n Namer) string {
 	return strings.TrimPrefix(name, fmt.Sprintf("%s-%s-", n.Prefix, n.Slug))
+}
+
+// logicalNetworkName desfaz o nome Docker de uma rede, seja ela do lab
+// (`cl-<slug>-<rede>`) ou compartilhada (`cl-shared-<rede>`).
+func logicalNetworkName(name string, n Namer) string {
+	if sharedPrefix := fmt.Sprintf("%s-%s-", n.Prefix, sharedNetworkInfix); strings.HasPrefix(name, sharedPrefix) {
+		return strings.TrimPrefix(name, sharedPrefix)
+	}
+	return stripPrefix(name, n)
+}
+
+// peerFromContainer extrai `<slug>-<nó>` do nome de um container de outro lab.
+// É o nome pelo qual esse vizinho responde no DNS da rede compartilhada.
+func peerFromContainer(name string, n Namer) string {
+	name = strings.TrimPrefix(name, "/") // a API devolve os nomes com barra
+	prefix := n.Prefix + "-"
+	if !strings.HasPrefix(name, prefix) {
+		return ""
+	}
+	return strings.TrimPrefix(name, prefix)
 }
