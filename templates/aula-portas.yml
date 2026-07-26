@@ -38,6 +38,9 @@ nodes:
 limits:
   cpus: "0.5"
   memory: 256m
-  pids: 256
+  # Folga para a varredura do `descobrir`, que mantém dezenas de pings no ar ao
+  # mesmo tempo, mais o que o aluno abrir por cima (nc, tcpdump, um segundo
+  # shell). Com 256 a varredura batia no teto e morria pela metade.
+  pids: 512
 
 ttl_hours: 4
