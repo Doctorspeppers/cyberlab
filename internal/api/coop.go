@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/coder/websocket"
@@ -73,6 +74,32 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 		out = append(out, toSessionView(sess))
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// handleResolveSession devolve a sessão correspondente a um código de entrada.
+//
+// É o que permite entrar por código sem estar na lista: quem foi convidado
+// ainda não é participante, então a listagem normal não o mostraria. O código é
+// o convite — quem o tem, entra.
+func (s *Server) handleResolveSession(w http.ResponseWriter, r *http.Request) {
+	if s.Coop == nil {
+		writeError(w, http.StatusServiceUnavailable, "modo cooperativo indisponível")
+		return
+	}
+
+	code := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("code")))
+	if code == "" {
+		writeError(w, http.StatusBadRequest, "informe o código de entrada")
+		return
+	}
+
+	sess, ok := s.Coop.ByCode(code)
+	if !ok {
+		writeError(w, http.StatusNotFound, "código inválido ou sessão já encerrada")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, toSessionView(sess))
 }
 
 // handleCloseSession encerra o compartilhamento. Só o dono e instrutores.

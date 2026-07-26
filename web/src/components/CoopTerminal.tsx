@@ -119,7 +119,7 @@ export function CoopTerminal({ session, meID, code, onClose }: Props) {
     };
   }, [session.id, code]);
 
-  const linkConvite = `${location.origin}/?sessao=${session.id}&codigo=${session.join_code}`;
+  const linkConvite = `${location.origin}/sessoes?codigo=${session.join_code}`;
 
   return (
     <div className="flex flex-col gap-3">

@@ -218,6 +218,9 @@ export const api = {
 
   listSessions: () => request<SharedSession[]>("/api/sessions"),
 
+  resolveSession: (code: string) =>
+    request<SharedSession>(`/api/sessions/resolve?code=${encodeURIComponent(code)}`),
+
   closeSession: (id: string) => request<void>(`/api/sessions/${id}`, { method: "DELETE" }),
 
   takeDriver: (id: string) =>

@@ -96,6 +96,7 @@ func (s *Server) Routes() http.Handler {
 				r.Post("/labs/{slug}/disconnect", s.handleNetworkOp(false))
 
 				r.Get("/sessions", s.handleListSessions)
+				r.Get("/sessions/resolve", s.handleResolveSession)
 				r.Post("/labs/{slug}/nodes/{node}/share", s.handleShareTerminal)
 				r.Delete("/sessions/{id}", s.handleCloseSession)
 				r.Post("/sessions/{id}/driver", s.handleTakeDriver)
