@@ -1,0 +1,63 @@
+name: dev-ubuntu
+description: Estação de desenvolvimento Ubuntu com Node, Python e Go, mais um Postgres ao lado
+version: 1
+
+# Cenário de aula de desenvolvimento, não de ataque. Serve para acompanhar o
+# aluno programando pelo terminal compartilhado: ele escreve, você vê a saída
+# na hora.
+#
+# A estação tem saída para a internet — sem isso `npm install` e `pip install`
+# não funcionam, e a aula trava no primeiro comando. O banco fica na rede
+# isolada, alcançável só pela estação.
+#
+# Para ver a aplicação no navegador, publique a porta pelo painel depois de
+# subir o servidor de desenvolvimento. Não deixamos isso no template porque
+# uma porta publicada sem ninguém escutando atrás responde erro, e o aluno
+# passaria a aula achando que a plataforma está quebrada.
+
+networks:
+  - name: projeto
+    description: >-
+      Rede do projeto: liga a estação de desenvolvimento ao banco de dados.
+      Isolada — o banco não é alcançável de fora, só pela estação.
+    subnet: 10.40.1.0/24
+    internal: true
+
+nodes:
+  - name: dev
+    image: cyberlab/dev:1
+    networks: [projeto]
+    # Instalar dependência é parte do trabalho; sem saída, não há aula.
+    egress: true
+    shell: /bin/bash
+    env:
+      # O banco responde pelo nome do nó, que é o apelido de rede que o
+      # provisionador cria.
+      DATABASE_URL: postgres://aluno:aluno@banco:5432/projeto?sslmode=disable
+      PGHOST: banco
+      PGUSER: aluno
+      PGPASSWORD: aluno
+      PGDATABASE: projeto
+    limits:
+      cpus: "2.0"
+      memory: 4g
+
+  - name: banco
+    image: postgres:17-alpine
+    networks: [projeto]
+    env:
+      POSTGRES_USER: aluno
+      POSTGRES_PASSWORD: aluno
+      POSTGRES_DB: projeto
+    limits:
+      cpus: "1.0"
+      memory: 1g
+
+limits:
+  cpus: "1.0"
+  memory: 1g
+  pids: 512
+
+# Aula de desenvolvimento dura mais que exercício de ataque, e perder o
+# trabalho no meio seria pior aqui.
+ttl_hours: 12
