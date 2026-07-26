@@ -4,6 +4,7 @@
 |---|---|---|---|
 | `cyberlab/atacante:1` | `kalilinux/kali-rolling` | 5,14 GB | Exercícios de ataque |
 | `cyberlab/dev:1` | `ubuntu:24.04` | 1,83 GB | Aula de desenvolvimento |
+| `cyberlab/aula-portas:1` | `ubuntu:24.04` | 448 MB | Aula sobre portas e conexões TCP |
 
 Ambas são construídas no servidor e usadas sem registry: `EnsureImage` consulta
 a imagem local antes de tentar baixar.
@@ -121,6 +122,56 @@ Para ver a aplicação no navegador, publique a porta pelo painel **depois** de
 subir o servidor de desenvolvimento. O template não publica nada de antemão de
 propósito: porta publicada sem ninguém escutando atrás responde erro, e o aluno
 passaria a aula achando que a plataforma está quebrada.
+
+## A aula de portas
+
+`cyberlab/aula-portas:1` é a única imagem cujo conteúdo principal **não mora
+neste repositório**: os três scripts da aula (`descobrir`, `escutar`,
+`conectar`) vêm de [github.com/Doctorspeppers/aula-portas](https://github.com/Doctorspeppers/aula-portas),
+clonado no build.
+
+A separação é proposital. O aluno consegue ler o fonte do que está rodando —
+em `/opt/aula/bin` dentro do container, ou no navegador —, e o material da aula
+pode ser corrigido sem tocar na plataforma.
+
+```bash
+docker build --build-arg AULA_REF=v2 -t cyberlab/aula-portas:1 deploy/images/aula-portas
+```
+
+`AULA_REF` é uma **tag**, nunca `main`. Duas razões: o Docker cacheia a camada
+do `git clone` e não perceberia mudança em `main`, e imagem que muda sozinha
+entre duas turmas é o tipo de problema que só aparece em sala. Script novo ⇒
+tag nova ⇒ rebuild apontando para ela.
+
+O cenário `templates/aula-portas.yml` usa a **rede compartilhada** — ver a
+seção abaixo, porque é a única exceção ao isolamento por aluno da plataforma.
+
+## Redes compartilhadas entre labs
+
+Normalmente cada lab tem redes próprias (`cl-<slug>-<rede>`) e o container de um
+aluno nunca alcança o de outro. Um template pode abrir mão disso:
+
+```yaml
+networks:
+  - name: sala
+    shared: true
+    subnet: 10.99.0.0/24
+    internal: true
+```
+
+A rede passa a se chamar `cl-shared-sala`, sem o slug — é o que faz labs
+diferentes caírem na mesma. Três consequências que valem saber:
+
+- **A rede sobrevive aos labs.** Ela não carrega o label `cyberlab.lab.id`, e a
+  destruição de um lab só remove redes que o carregam. Um aluno destruir o
+  próprio lab não derruba a aula dos outros. Em compensação, ela também não é
+  limpa automaticamente: fica no host até alguém rodar `docker network rm`.
+- **A sub-rede é obrigatória.** Nas redes por lab ela é preferência, com
+  fallback quando a faixa colide. Aqui não há fallback: a faixa é combinada com
+  quem varre a rede, e mudar sozinha quebraria a aula sem nenhum sinal.
+- **Os apelidos levam o slug.** Numa rede por lab o nó `pc` responde por `pc`.
+  Numa compartilhada isso colidiria entre alunos, e o DNS do Docker devolveria
+  um deles ao acaso — então ali o apelido é `<slug>-pc`.
 
 ## Internet dentro do lab
 
