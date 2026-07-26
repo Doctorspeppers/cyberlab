@@ -69,7 +69,7 @@ func run(log *slog.Logger) error {
 	}
 	log.Info("catálogo carregado", "dir", cfg.TemplatesDir, "templates", len(catalog.List()))
 
-	provisioner := &lab.Provisioner{Docker: dc, Prefix: cfg.LabPrefix, Log: log}
+	provisioner := &lab.Provisioner{Docker: dc, Prefix: cfg.LabPrefix, Log: log, Catalog: catalog}
 	manager := &lab.Manager{Catalog: catalog, Provisioner: provisioner, Store: st, Log: log}
 
 	reconciler := &lab.Reconciler{

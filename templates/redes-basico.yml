@@ -11,9 +11,16 @@ version: 1
 
 networks:
   - name: publica
+    description: >-
+      Onde ficaria o que é exposto ao mundo. Aqui moram o visitante externo e a
+      aplicação. Isolada: ninguém daqui alcança a internet nem o servidor.
     subnet: 10.20.1.0/24
     internal: true
   - name: privada
+    description: >-
+      A rede que deveria ser inalcançável de fora — banco de dados, serviços
+      internos. Só a aplicação tem um pé aqui, e é essa ponte que o exercício
+      investiga.
     subnet: 10.20.2.0/24
     internal: true
 

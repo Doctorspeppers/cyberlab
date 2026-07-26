@@ -8,12 +8,15 @@ version: 1
 
 networks:
   - name: lab
+    description: >-
+      Segmento único: a estação do aluno e os alvos no mesmo lugar. O foco aqui
+      é a aplicação, não a rede, então não há segmentação a explorar.
     subnet: 10.30.1.0/24
     internal: true
 
 nodes:
   - name: estacao
-    image: kalilinux/kali-rolling
+    image: cyberlab/atacante:1
     networks: [lab]
     capabilities: [NET_RAW]
     egress: true

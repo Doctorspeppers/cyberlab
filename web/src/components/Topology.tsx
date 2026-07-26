@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 /* Nós customizados ------------------------------------------------------- */
 
 type HostData = { label: string; image: string; state: string; ips: string[] };
-type NetData = { label: string; subnet: string; internal: boolean };
+type NetData = { label: string; subnet: string; internal: boolean; description: string };
 
 function HostNode({ data, selected }: NodeProps & { data: HostData }) {
   const running = data.state === "running";
@@ -64,6 +64,9 @@ function NetworkNode({ data, selected }: NodeProps & { data: NetData }) {
         "w-48 rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 shadow-sm",
         selected && "ring-2 ring-ring",
       )}
+      // O texto completo no title resolve o caso comum sem gastar espaço no
+      // diagrama, que já é o elemento mais denso da tela.
+      title={data.description}
     >
       <Handle type="target" position={Position.Bottom} />
       <div className="flex items-center gap-2">
@@ -194,7 +197,12 @@ export function TopologyGraph({ topology, onConnectNode, onDisconnectNode, readO
       id: `net:${n.name}`,
       type: "network",
       position: { x: netOffset + i * COL, y: 0 },
-      data: { label: n.name, subnet: n.subnet, internal: n.internal },
+      data: {
+        label: n.name,
+        subnet: n.subnet,
+        internal: n.internal,
+        description: n.description ?? "",
+      },
     }));
 
     const hostNodes: Node[] = ordered.map((n, i) => ({

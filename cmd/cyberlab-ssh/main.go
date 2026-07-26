@@ -72,7 +72,7 @@ func run(log *slog.Logger) error {
 
 	manager := &lab.Manager{
 		Catalog:     catalog,
-		Provisioner: &lab.Provisioner{Docker: dc, Prefix: cfg.LabPrefix, Log: log},
+		Provisioner: &lab.Provisioner{Docker: dc, Prefix: cfg.LabPrefix, Log: log, Catalog: catalog},
 		Store:       st,
 		Log:         log,
 	}

@@ -39,11 +39,42 @@ type NodeNetwork struct {
 
 // NetworkState é uma rede do lab.
 type NetworkState struct {
-	Name     string   `json:"name"` // nome lógico
-	ID       string   `json:"id"`
-	Subnet   string   `json:"subnet"`
-	Internal bool     `json:"internal"`
-	Members  []string `json:"members"` // nomes dos nós conectados
+	Name string `json:"name"` // nome lógico
+	// Description vem do template, ou do texto padrão quando a rede é criada
+	// pela própria plataforma.
+	Description string   `json:"description"`
+	ID          string   `json:"id"`
+	Subnet      string   `json:"subnet"`
+	Internal    bool     `json:"internal"`
+	Members     []string `json:"members"` // nomes dos nós conectados
+}
+
+// describeNetwork explica o papel de uma rede.
+//
+// As redes de egress e de borda não estão no template — a plataforma as cria
+// quando um nó pede saída ou quando um serviço é publicado. Sem explicação,
+// elas aparecem na topologia como caixas misteriosas justamente no diagrama
+// que a aula usa para ensinar segmentação.
+func describeNetwork(name string, fromTemplate string, internal bool) string {
+	if fromTemplate != "" {
+		return fromTemplate
+	}
+
+	switch name {
+	case egressNetworkName:
+		return "Saída para a internet. Criada pela plataforma para os nós que " +
+			"declaram precisar dela — é por aqui que o atacante instala ferramentas."
+	case edgeNetworkName:
+		return "Rede de borda. Criada quando um serviço é publicado: é por ela " +
+			"que o tráfego de fora chega ao container, já que o Docker não " +
+			"publica porta de rede isolada."
+	}
+
+	if internal {
+		return "Rede isolada: alcança apenas quem está nela. Sem saída para a " +
+			"internet nem para a rede do servidor."
+	}
+	return "Rede com saída para a internet."
 }
 
 // Inspect monta a topologia atual de um lab.
@@ -76,6 +107,18 @@ func (p *Provisioner) Inspect(ctx context.Context, labID string) (*Topology, err
 	// reporta.
 	netNameByID := map[string]string{}
 
+	// As descrições vêm do template de origem, quando ele ainda existe no
+	// catálogo. Um lab de um template removido continua funcionando; só perde
+	// o texto explicativo.
+	descriptions := map[string]string{}
+	if p.Catalog != nil {
+		if t, err := p.Catalog.Get(top.Template); err == nil {
+			for _, n := range t.Networks {
+				descriptions[n.Name] = n.Description
+			}
+		}
+	}
+
 	networks, err := p.Docker.ListLabNetworks(ctx, labID)
 	if err != nil {
 		return nil, err
@@ -91,10 +134,11 @@ func (p *Provisioner) Inspect(ctx context.Context, labID string) (*Topology, err
 		}
 
 		state := NetworkState{
-			Name:     logical,
-			ID:       n.ID,
-			Internal: detail.Internal,
-			Members:  []string{},
+			Name:        logical,
+			Description: describeNetwork(logical, descriptions[logical], detail.Internal),
+			ID:          n.ID,
+			Internal:    detail.Internal,
+			Members:     []string{},
 		}
 		if len(detail.IPAM.Config) > 0 {
 			state.Subnet = detail.IPAM.Config[0].Subnet

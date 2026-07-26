@@ -18,6 +18,10 @@ type Provisioner struct {
 	Docker *dockerx.Client
 	Prefix string
 	Log    *slog.Logger
+
+	// Catalog é opcional e serve só para enriquecer a topologia com as
+	// descrições declaradas no template. Sem ele o lab funciona igual.
+	Catalog *Catalog
 }
 
 // ProvisionRequest descreve o lab a criar.

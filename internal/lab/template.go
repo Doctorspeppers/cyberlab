@@ -25,8 +25,12 @@ type Template struct {
 
 // NetworkSpec é uma rede do lab.
 type NetworkSpec struct {
-	Name   string `yaml:"name"`
-	Subnet string `yaml:"subnet"`
+	Name string `yaml:"name"`
+	// Description explica o papel da rede no cenário. Aparece no painel: sem
+	// isso, o aluno vê "dmz" e "interna" e precisa adivinhar o que separa uma
+	// da outra — justamente o que a aula quer ensinar.
+	Description string `yaml:"description"`
+	Subnet      string `yaml:"subnet"`
 	// Internal corta a saída para a internet e para a LAN do host. É o
 	// mecanismo de isolamento — o padrão recomendado para redes de lab.
 	Internal bool `yaml:"internal"`

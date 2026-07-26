@@ -46,6 +46,7 @@ export interface NodeState {
 
 export interface NetworkState {
   name: string;
+  description: string;
   id: string;
   subnet: string;
   internal: boolean;

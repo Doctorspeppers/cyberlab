@@ -9,15 +9,22 @@ version: 1
 
 networks:
   - name: dmz
+    description: >-
+      Zona desmilitarizada: onde ficam os serviços que o mundo alcança. O
+      atacante começa aqui e enxerga apenas o servidor web.
     subnet: 10.10.1.0/24
     internal: true
   - name: interna
+    description: >-
+      Rede interna, o alvo real. O atacante não a alcança diretamente — chegar
+      ao banco exige passar por dentro do servidor web, que tem um pé nas duas.
+      É esse o pivoting que dá nome ao cenário.
     subnet: 10.10.2.0/24
     internal: true
 
 nodes:
   - name: kali
-    image: kalilinux/kali-rolling
+    image: cyberlab/atacante:1
     networks: [dmz]
     capabilities: [NET_ADMIN, NET_RAW]
     # Precisa de saída para instalar ferramentas com apt durante a aula.

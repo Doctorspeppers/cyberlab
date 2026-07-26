@@ -216,11 +216,11 @@ export function LabDetailPage() {
                     <Badge variant="warning">com saída</Badge>
                   )}
                 </div>
+                {n.description && (
+                  <p className="text-xs leading-relaxed text-muted-foreground">{n.description}</p>
+                )}
                 <div className="font-mono text-xs text-muted-foreground">
-                  {n.subnet || "sem CIDR"}
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  {(n.members ?? []).join(", ") || "sem membros"}
+                  {n.subnet || "sem CIDR"} · {(n.members ?? []).join(", ") || "sem membros"}
                 </div>
               </div>
             ))}
