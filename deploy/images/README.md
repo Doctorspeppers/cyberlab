@@ -1,5 +1,13 @@
 # Imagens do CyberLab
 
+| Imagem | Base | Tamanho | Para quê |
+|---|---|---|---|
+| `cyberlab/atacante:1` | `kalilinux/kali-rolling` | 5,14 GB | Exercícios de ataque |
+| `cyberlab/dev:1` | `ubuntu:24.04` | 1,83 GB | Aula de desenvolvimento |
+
+Ambas são construídas no servidor e usadas sem registry: `EnsureImage` consulta
+a imagem local antes de tentar baixar.
+
 ## Por que existe uma imagem própria de atacante
 
 A imagem oficial `kalilinux/kali-rolling` tem **186 MB e é uma casca**. Ela traz
@@ -68,6 +76,51 @@ sed -i 's|cyberlab/atacante:1|cyberlab/atacante:2|' templates/*.yml
 Marcar versão em vez de reusar `:1` evita o pior dos casos: um aluno com a
 imagem antiga em cache e outro com a nova, no mesmo exercício, com resultados
 diferentes.
+
+## A estação de desenvolvimento
+
+`cyberlab/dev:1` existe para o outro tipo de aula: acompanhar o aluno
+programando, não atacando. A de ataque não serve para isso — é Kali com
+wordlists e Metasploit e **nenhum runtime**.
+
+```bash
+docker build -t cyberlab/dev:1 deploy/images/dev
+```
+
+| Categoria | O que vem |
+|---|---|
+| Runtimes | Node 24 (`npm`, `pnpm`), Python 3.12 (`pip`, `venv`), Go 1.26 |
+| Compilar | `build-essential` (gcc 13), `make`, `cmake`, `pkg-config` |
+| Editores | `vim`, `nano` |
+| Trabalho | `git`, `git-lfs`, `tmux`, `jq`, `rg`, `fd`, `bat`, `tree`, `htop`, `zip` |
+| Bancos | `psql`, `mysql`, `redis-cli`, `sqlite3` |
+| Rede | `curl`, `wget`, `ping`, `dig`, `netcat`, `ssh` |
+
+Três decisões que valem explicação:
+
+**Roda como root, e não tem `sudo`.** O provisionador cria os containers com
+`no-new-privileges`, que desliga setuid — `sudo` instalado simplesmente não
+funcionaria. Ficar sem poder instalar pacote trava o aluno no primeiro
+`pip install`, então o padrão é root. O container é descartável e a rede do lab
+é isolada; um `sudo` presente e quebrado seria pior que a ausência dele.
+
+**`PIP_BREAK_SYSTEM_PACKAGES=1`.** O Ubuntu 24.04 segue a PEP 668 e recusa
+`pip install` fora de venv. Correto num servidor, atrito puro num container que
+morre no fim da aula.
+
+**Node e Go não vêm do `apt`.** As versões do Ubuntu atrasam o bastante para o
+aluno bater em recurso de linguagem que o runtime não tem. Node vem do
+repositório oficial da NodeSource, Go do tarball do go.dev.
+
+O cenário `templates/dev-ubuntu.yml` junta essa estação a um Postgres numa rede
+isolada. A estação tem `egress: true` — sem internet, `npm install` não roda; o
+banco não tem, porque não precisa. O `DATABASE_URL` já vem no ambiente, então
+`psql` sem argumento nenhum cai no banco certo.
+
+Para ver a aplicação no navegador, publique a porta pelo painel **depois** de
+subir o servidor de desenvolvimento. O template não publica nada de antemão de
+propósito: porta publicada sem ninguém escutando atrás responde erro, e o aluno
+passaria a aula achando que a plataforma está quebrada.
 
 ## Internet dentro do lab
 

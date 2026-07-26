@@ -62,8 +62,12 @@ func describeNetwork(name string, fromTemplate string, internal bool) string {
 
 	switch name {
 	case egressNetworkName:
+		// O texto é neutro de propósito: a mesma rede serve o atacante que
+		// baixa ferramenta e o aluno que roda `npm install`. Dizer "atacante"
+		// aqui confundiria quem está num cenário de desenvolvimento.
 		return "Saída para a internet. Criada pela plataforma para os nós que " +
-			"declaram precisar dela — é por aqui que o atacante instala ferramentas."
+			"declaram precisar dela — é por aqui que o container baixa " +
+			"ferramentas e dependências."
 	case edgeNetworkName:
 		return "Rede de borda. Criada quando um serviço é publicado: é por ela " +
 			"que o tráfego de fora chega ao container, já que o Docker não " +
