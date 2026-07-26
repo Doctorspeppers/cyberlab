@@ -135,7 +135,7 @@ em `/opt/aula/bin` dentro do container, ou no navegador —, e o material da aul
 pode ser corrigido sem tocar na plataforma.
 
 ```bash
-docker build --build-arg AULA_REF=v3 -t cyberlab/aula-portas:1 deploy/images/aula-portas
+docker build --build-arg AULA_REF=v4 -t cyberlab/aula-portas:1 deploy/images/aula-portas
 ```
 
 `AULA_REF` é uma **tag**, nunca `main`. Duas razões: o Docker cacheia a camada

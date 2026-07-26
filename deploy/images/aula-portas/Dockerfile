@@ -29,7 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # tipo de problema que só aparece em sala. Script novo = tag nova + rebuild com
 # --build-arg AULA_REF=v2.
 ARG AULA_REPO=https://github.com/Doctorspeppers/aula-portas
-ARG AULA_REF=v3
+ARG AULA_REF=v4
 RUN git clone --depth 1 --branch "$AULA_REF" "$AULA_REPO" /opt/aula && \
     install -m755 /opt/aula/bin/* /usr/local/bin/ && \
     # O repositório fica no container de propósito: `less /opt/aula/bin/descobrir`
