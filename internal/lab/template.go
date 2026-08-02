@@ -21,6 +21,13 @@ type Template struct {
 	Nodes       []NodeSpec    `yaml:"nodes"`
 	Limits      Limits        `yaml:"limits"`
 	TTLHours    int           `yaml:"ttl_hours"`
+
+	// Roteiro é o guia da aula em Markdown, visível apenas para instrutores.
+	// Não vem do YAML: mora num arquivo irmão `<template>.roteiro.md`, que o
+	// catálogo carrega. Um roteiro de aula longa tem centenas de linhas, e
+	// prendê-lo dentro de uma string YAML tornaria as duas coisas piores —
+	// o template ilegível e o roteiro impossível de revisar como texto.
+	Roteiro string `yaml:"-"`
 }
 
 // NetworkSpec é uma rede do lab.

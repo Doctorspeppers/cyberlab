@@ -58,6 +58,13 @@ func (c *Catalog) Reload() error {
 		if prev, dup := loaded[t.Name]; dup {
 			return fmt.Errorf("template %q declarado em dois arquivos (%s e %s)", t.Name, prev.Name, path)
 		}
+
+		roteiro, err := readRoteiro(path)
+		if err != nil {
+			return err
+		}
+		t.Roteiro = roteiro
+
 		loaded[t.Name] = t
 	}
 
@@ -69,6 +76,26 @@ func (c *Catalog) Reload() error {
 	c.templates = loaded
 	c.mu.Unlock()
 	return nil
+}
+
+// roteiroSuffix é o sufixo do arquivo irmão que guarda o roteiro da aula.
+// `cenario.yml` procura por `cenario.roteiro.md`.
+const roteiroSuffix = ".roteiro.md"
+
+// readRoteiro lê o roteiro que acompanha um template, se existir. A ausência
+// não é erro: a maioria dos cenários não tem aula escrita.
+func readRoteiro(templatePath string) (string, error) {
+	base := strings.TrimSuffix(templatePath, filepath.Ext(templatePath))
+	path := base + roteiroSuffix
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", fmt.Errorf("ler roteiro %s: %w", path, err)
+	}
+	return string(data), nil
 }
 
 // Get devolve um template pelo nome.

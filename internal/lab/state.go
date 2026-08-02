@@ -44,10 +44,10 @@ type NetworkState struct {
 	Name string `json:"name"` // nome lógico
 	// Description vem do template, ou do texto padrão quando a rede é criada
 	// pela própria plataforma.
-	Description string   `json:"description"`
-	ID          string   `json:"id"`
-	Subnet   string `json:"subnet"`
-	Internal bool   `json:"internal"`
+	Description string `json:"description"`
+	ID          string `json:"id"`
+	Subnet      string `json:"subnet"`
+	Internal    bool   `json:"internal"`
 	// Shared marca a rede que é compartilhada com labs de outros alunos. O
 	// painel precisa distinguir: é a única rede da topologia onde os vizinhos
 	// não são do próprio lab.

@@ -16,6 +16,7 @@ import { TopologyGraph } from "@/components/Topology";
 import { ContainerTerminal } from "@/components/Terminal";
 import { CoopTerminal } from "@/components/CoopTerminal";
 import { Exposures } from "@/components/Exposures";
+import { Roteiro } from "@/components/Roteiro";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -148,6 +149,11 @@ export function LabDetailPage() {
       </header>
 
       {error && <Alert variant="destructive">{error}</Alert>}
+
+      {/* Fica acima da topologia porque, durante a aula, é o que o instrutor
+          consulta entre um bloco e outro. Recolhido ocupa uma linha, e o
+          componente não renderiza nada para aluno. */}
+      <Roteiro template={top.template} />
 
       <Alert variant="accent" className="flex items-start gap-2">
         <Info className="mt-0.5 size-4 shrink-0" />

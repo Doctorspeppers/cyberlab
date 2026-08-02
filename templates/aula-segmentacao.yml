@@ -1,0 +1,79 @@
+name: aula-segmentacao
+description: AULA Segmentação — duas redes, um host com um pé em cada, e o que atravessa
+version: 1
+
+# Continuação direta da AULA Portas. Lá todos estavam na mesma rede e se
+# enxergavam; aqui existe uma fronteira, e a aula é sobre descobri-la, prová-la
+# e entender por que ela cai.
+#
+# Cada aluno recebe a própria cópia do cenário, ao contrário da aula anterior.
+# O exercício central é conectar e desconectar redes, e numa topologia
+# compartilhada a ação de um aluno mudaria a realidade dos outros no meio da
+# investigação — o efeito viria de fora e a relação causa-consequência,
+# que é o que a aula ensina, se perderia.
+#
+# Reusa a imagem da AULA Portas de propósito: `descobrir`, `escutar` e
+# `conectar` já são memória muscular da turma, e o foco fica na rede em vez de
+# na ferramenta. A imagem também traz nmap, tcpdump e iproute2.
+#
+#   docker build -t cyberlab/aula-portas:1 deploy/images/aula-portas
+#
+# Roteiro da aula (1h30) em aula-segmentacao.roteiro.md, visível no painel
+# apenas para instrutores.
+
+networks:
+  - name: publica
+    subnet: 10.30.1.0/24
+    internal: true
+    description: >-
+      A rede de fora. É onde ficaria qualquer coisa exposta ao mundo — e é onde
+      o visitante entra. Isolada: daqui ninguém alcança a internet.
+
+  - name: privada
+    subnet: 10.30.2.0/24
+    internal: true
+    description: >-
+      A rede que deveria ser inalcançável de fora. O banco de dados mora aqui.
+      Só a aplicação tem um pé nesta rede, e é essa ponte que a aula investiga.
+
+nodes:
+  # O ponto de partida do aluno. Só enxerga a rede pública, e é dele que sai a
+  # pergunta que move a aula: por que o `descobrir` acha menos gente que na
+  # aula passada?
+  - name: visitante
+    image: cyberlab/aula-portas:1
+    networks: [publica]
+    shell: /bin/bash
+    capabilities: [NET_RAW]
+
+  # O host de dois pés. É o único caminho entre as duas redes, o que faz dele o
+  # alvo mais valioso do cenário — a conclusão que abre a próxima aula, sobre
+  # pivoting.
+  #
+  # Detalhe que rende discussão: o `descobrir` lê só a primeira interface, então
+  # rodando aqui ele varre um lado só. Ler o fonte para entender por quê é
+  # exatamente o exercício que a imagem foi feita para permitir.
+  - name: app
+    image: cyberlab/aula-portas:1
+    networks: [publica, privada]
+    shell: /bin/bash
+    capabilities: [NET_RAW]
+
+  # O que a segmentação existe para proteger. Não fala com o visitante — até
+  # alguém conectar as duas coisas.
+  - name: banco
+    image: cyberlab/aula-portas:1
+    networks: [privada]
+    shell: /bin/bash
+    capabilities: [NET_RAW]
+
+limits:
+  cpus: "0.5"
+  memory: 256m
+  # Mesmo teto da AULA Portas, pelo mesmo motivo: o `descobrir` mantém dezenas
+  # de pings no ar, e com 256 a varredura batia no limite e morria pela metade
+  # sem avisar que o resultado estava incompleto.
+  pids: 512
+
+# A aula dura 1h30; a folga cobre quem quiser continuar depois.
+ttl_hours: 4

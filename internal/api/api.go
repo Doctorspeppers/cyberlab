@@ -109,6 +109,7 @@ func (s *Server) Routes() http.Handler {
 					r.Use(s.requireInstructor)
 					r.Post("/invites", s.handleCreateInvite)
 					r.Get("/users", s.handleListUsers)
+					r.Get("/templates/{name}/roteiro", s.handleGetRoteiro)
 				})
 			})
 		})

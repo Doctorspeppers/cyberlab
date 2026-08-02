@@ -16,6 +16,8 @@ export interface Template {
   nodes: string[];
   networks: string[];
   ttl_hours: number;
+  /** Existe roteiro de aula para este cenário. O conteúdo é restrito a instrutores. */
+  has_roteiro: boolean;
 }
 
 export interface Lab {
@@ -177,6 +179,12 @@ export const api = {
   config: () => request<ClientConfig>("/api/config"),
 
   listTemplates: () => request<Template[]>("/api/templates"),
+
+  /** Roteiro da aula. Só instrutores: o servidor devolve 403 para alunos. */
+  getRoteiro: (template: string) =>
+    request<{ template: string; roteiro: string }>(
+      `/api/templates/${encodeURIComponent(template)}/roteiro`,
+    ),
 
   listLabs: () => request<Lab[]>("/api/labs"),
 

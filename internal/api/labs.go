@@ -15,6 +15,9 @@ type templateView struct {
 	Nodes       []string `json:"nodes"`
 	Networks    []string `json:"networks"`
 	TTLHours    int      `json:"ttl_hours"`
+	// HasRoteiro diz se existe roteiro de aula para este cenário. É só o
+	// indicador: o conteúdo sai por um endpoint restrito a instrutores.
+	HasRoteiro bool `json:"has_roteiro"`
 }
 
 func (s *Server) handleListTemplates(w http.ResponseWriter, r *http.Request) {
@@ -26,6 +29,7 @@ func (s *Server) handleListTemplates(w http.ResponseWriter, r *http.Request) {
 			Name:        t.Name,
 			Description: t.Description,
 			TTLHours:    t.TTLHours,
+			HasRoteiro:  t.Roteiro != "",
 		}
 		for _, n := range t.Nodes {
 			v.Nodes = append(v.Nodes, n.Name)
@@ -36,6 +40,30 @@ func (s *Server) handleListTemplates(w http.ResponseWriter, r *http.Request) {
 		out = append(out, v)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// handleGetRoteiro devolve o guia da aula de um cenário.
+//
+// Fica atrás de requireInstructor porque o roteiro entrega as respostas: ele
+// diz onde a segmentação falha, qual comando revela o quê e o que o aluno vai
+// tentar antes de acertar. Se vazasse, a aula deixaria de ser descoberta.
+func (s *Server) handleGetRoteiro(w http.ResponseWriter, r *http.Request) {
+	name := pathParam(r, "name")
+
+	t, err := s.Manager.Catalog.Get(name)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "template não encontrado")
+		return
+	}
+	if t.Roteiro == "" {
+		writeError(w, http.StatusNotFound, "este cenário não tem roteiro de aula")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{
+		"template": t.Name,
+		"roteiro":  t.Roteiro,
+	})
 }
 
 type labView struct {
