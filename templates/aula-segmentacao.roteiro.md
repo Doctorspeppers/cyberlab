@@ -70,8 +70,8 @@ descobrir
 ```
 IP             NOME
 10.30.1.1      (sem nome)
-10.30.1.2      a1b2c3d4e5f6   <- você
-10.30.1.3      SLUG-app
+10.30.1.2      visitante        <- você
+10.30.1.3      cl-SLUG-app
 ```
 
 Duas perguntas, nesta ordem:
