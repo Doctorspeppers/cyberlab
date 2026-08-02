@@ -68,11 +68,18 @@ export function Roteiro({ template }: { template: string }) {
 
   if (!isInstructor) return null;
 
+  // Rola só o container do roteiro, calculando o deslocamento à mão.
+  //
+  // scrollIntoView não serve aqui: ele rola todos os ancestrais roláveis até
+  // deixar o elemento visível, então além da caixa do roteiro ele arrastava a
+  // página inteira — e no meio da aula o painel saía debaixo do cursor.
   const scrollTo = (id: string) => {
-    bodyRef.current?.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
+    const box = bodyRef.current;
+    const alvo = box?.querySelector(`#${CSS.escape(id)}`);
+    if (!box || !alvo) return;
+
+    const topo = alvo.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    box.scrollTo({ top: topo, behavior: "smooth" });
   };
 
   return (
