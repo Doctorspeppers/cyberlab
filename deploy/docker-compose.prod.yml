@@ -170,6 +170,14 @@ services:
       timeout: 5s
       retries: 3
 
+    # Sem esta declaração o Compose joga o bastion na rede default do projeto,
+    # enquanto o Postgres e o cyberlabd ficam na edge. O sintoma não é um erro
+    # de rede óbvio: o bastion sobe, tenta resolver o nome `postgres`, falha no
+    # DNS embutido do Docker e morre em laço — deixando o SSH aos labs fora do
+    # ar enquanto o painel continua funcionando normalmente.
+    networks:
+      - edge
+
     security_opt:
       - no-new-privileges:true
 
