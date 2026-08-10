@@ -64,6 +64,15 @@ func run(log *slog.Logger) error {
 		log.Info("conectado ao daemon Docker", "server_version", v)
 	}
 
+	if cfg.RegistryUser != "" && cfg.RegistryPassword != "" {
+		auth, err := dockerx.EncodeRegistryAuth(cfg.RegistryUser, cfg.RegistryPassword)
+		if err != nil {
+			return err
+		}
+		dc.RegistryAuth = auth
+		dc.RegistryHost = cfg.RegistryDomain
+	}
+
 	catalog, err := lab.LoadCatalog(cfg.TemplatesDir)
 	if err != nil {
 		return err

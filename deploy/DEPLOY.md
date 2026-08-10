@@ -89,15 +89,28 @@ CYBERLAB_REGISTRY_DOMAIN=registry.labs.seudominio.com
 `*.labs.seudominio.com` do passo 2 — nenhum DNS ou certificado novo é
 necessário.
 
-Gere a credencial de push (`htpasswd` vem no pacote `apache2-utils`):
+O registry exige credencial pra **qualquer** operação — inclusive pull, não
+só push. Não existe modo "leitura livre, escrita autenticada" no htpasswd
+puro do `registry:2`. Por isso são duas contas, não uma: a sua, pra
+`docker login` na mão, e uma de serviço, pro próprio `cyberlabd` conseguir
+baixar uma imagem que só exista no registry (`htpasswd` vem no pacote
+`apache2-utils`):
 
 ```bash
 sudo apt install -y apache2-utils
-htpasswd -Bbn <usuário> <senha> > deploy/registry_htpasswd
+htpasswd -Bbn <seu-usuário> <sua-senha> > deploy/registry_htpasswd
+htpasswd -Bbn cyberlabd <outra-senha, gerada agora> deploy/registry_htpasswd
 ```
 
-O arquivo é lido pelo container do registry; não é versionado (mesmo
-tratamento do `.env`).
+Coloque a segunda credencial no `.env`:
+
+```ini
+CYBERLAB_REGISTRY_USER=cyberlabd
+CYBERLAB_REGISTRY_PASSWORD=<a mesma senha usada no htpasswd acima>
+```
+
+O arquivo `registry_htpasswd` é lido pelo container do registry; não é
+versionado (mesmo tratamento do `.env`).
 
 Suba os serviços e crie os dois buckets uma única vez — o MinIO não os cria
 sozinho:

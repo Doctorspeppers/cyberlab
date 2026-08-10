@@ -39,6 +39,18 @@ const (
 // Client é o acesso ao daemon Docker.
 type Client struct {
 	API *client.Client
+
+	// RegistryAuth, se preenchido, autentica os pulls contra o registry
+	// privado. Já vem pronto para o cabeçalho X-Registry-Auth — veja
+	// EncodeRegistryAuth. Vazio funciona normalmente para imagens públicas.
+	RegistryAuth string
+
+	// RegistryHost é o domínio do registry privado (ex.
+	// registry.labs.exemplo.com). Só imagens cujo nome comece com este
+	// prefixo recebem RegistryAuth — sem essa checagem, toda imagem pública
+	// levaria a credencial junto, e registries como o Docker Hub recusam o
+	// pull ao ver Basic Auth que não reconhecem, em vez de ignorar.
+	RegistryHost string
 }
 
 // New conecta ao daemon. host vazio usa a descoberta padrão do SDK: a variável
