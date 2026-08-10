@@ -21,9 +21,11 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
 
-    # Sem porta publicada: só quem está na rede do control plane fala com ele.
+    # Sem porta publicada: só quem está na rede interna do control plane
+    # fala com ele — não precisa (nem deve) estar na rede de borda, já que
+    # nenhuma rota do Traefik aponta pra ele.
     networks:
-      - edge
+      - internal
 
     security_opt:
       - no-new-privileges:true
@@ -61,12 +63,17 @@ services:
       - traefik-dynamic:/etc/traefik/dynamic:ro
       - traefik-acme:/acme
 
-    # Precisa estar na mesma rede do painel para alcançá-lo pelo nome. Sem
-    # declarar isto, o Traefik cai na rede default do compose, o painel fica
-    # na edge, e o resultado é 502 — a rota existe mas não chega a lugar
-    # nenhum.
+    # Precisa estar na mesma rede de cada alvo que roteia pra alcançá-lo
+    # pelo nome — "edge" pro cyberlabd (painel), e uma rede de borda
+    # dedicada por projeto do host (cada uma criada pelo compose daquele
+    # projeto, nunca compartilhada entre eles — ver migração de rede
+    # 2026-08-10). Sem declarar a rede certa aqui, o Traefik não alcança o
+    # alvo e o resultado é 502 — a rota existe mas não chega a lugar nenhum.
     networks:
       - edge
+      - codebench-edge
+      - araquadrilha-edge
+      - pepper-site-edge
 
     security_opt:
       - no-new-privileges:true
@@ -118,8 +125,10 @@ services:
       TZ: ${TZ:-America/Sao_Paulo}
 
     # O painel só é alcançável pelo Traefik; nenhuma porta publicada aqui.
+    # Também entra na rede interna pra falar com o Postgres.
     networks:
       - edge
+      - internal
 
     security_opt:
       - no-new-privileges:true
@@ -171,12 +180,12 @@ services:
       retries: 3
 
     # Sem esta declaração o Compose joga o bastion na rede default do projeto,
-    # enquanto o Postgres e o cyberlabd ficam na edge. O sintoma não é um erro
-    # de rede óbvio: o bastion sobe, tenta resolver o nome `postgres`, falha no
-    # DNS embutido do Docker e morre em laço — deixando o SSH aos labs fora do
-    # ar enquanto o painel continua funcionando normalmente.
+    # enquanto o Postgres fica isolado na sua própria rede. O sintoma não é um
+    # erro de rede óbvio: o bastion sobe, tenta resolver o nome `postgres`,
+    # falha no DNS embutido do Docker e morre em laço — deixando o SSH aos
+    # labs fora do ar enquanto o painel continua funcionando normalmente.
     networks:
-      - edge
+      - internal
 
     security_opt:
       - no-new-privileges:true
@@ -192,6 +201,20 @@ networks:
   # uma por lab.
   edge:
     name: cyberlab-edge
+  # Rede interna do próprio cyberlab (postgres + cyberlabd + cyberlab-ssh) —
+  # não é mais compartilhada com nenhum outro projeto do host.
+  internal:
+    name: cyberlab-internal
+  # Redes de borda dos outros projetos do host — o Traefik entra em cada
+  # uma pra rotear por nome de container, mas cada projeto só compartilha
+  # rede com o Traefik, nunca entre si. Criadas pelos próprios compose
+  # files de cada projeto (não pelo cyberlab), por isso external: true.
+  codebench-edge:
+    external: true
+  araquadrilha-edge:
+    external: true
+  pepper-site-edge:
+    external: true
 
 volumes:
   postgres-data:
