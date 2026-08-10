@@ -104,7 +104,7 @@ Cada etapa roda isolada: `build`, `e2e`, `api`, `ssh`, `expose`, `prod`.
 | Frontend | Vite + React + TypeScript, TanStack Router/Query, shadcn/ui |
 | Proxy e TLS | Traefik, wildcard via ACME DNS-01 na Cloudflare |
 | SSH | Bastion próprio em Go (`charmbracelet/wish`), porta 2222 |
-| Persistência | SQLite (`modernc.org/sqlite`, Go puro, sem cgo) |
+| Persistência | PostgreSQL (via `pgx`, driver puro em Go) |
 | Hospedagem | VPS dedicado |
 
 ## Documentação

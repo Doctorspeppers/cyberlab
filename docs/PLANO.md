@@ -52,7 +52,7 @@ Dois planos separados, com fronteira de confiança entre eles.
 | `traefik` | TLS wildcard, roteia `*.labs.dominio.com` para serviços web dos labs e para o painel |
 | `cyberlabd` | Cérebro em Go: REST + WebSocket, orquestra Docker, serve o frontend embutido |
 | `cyberlab-ssh` | Bastion SSH em Go, porta 2222 |
-| `sqlite` (arquivo) | Usuários, convites, labs, quotas — em volume nomeado |
+| `postgres` | Usuários, convites, labs, quotas — em volume nomeado |
 
 **Lab plane**: containers e redes criados dinamicamente, todos etiquetados e prefixados.
 
@@ -72,13 +72,13 @@ cyberlab.node=<nome do nó>
 cyberlab.role=node|sidecar|egress
 ```
 
-Consequência: `cyberlabd` se recupera sozinho após restart, e uma limpeza de emergência é um `docker rm -f $(docker ps -aq -f label=cyberlab.managed=true)`. O SQLite guarda o que não cabe em label (usuários, quotas, sessões, histórico).
+Consequência: `cyberlabd` se recupera sozinho após restart, e uma limpeza de emergência é um `docker rm -f $(docker ps -aq -f label=cyberlab.managed=true)`. O Postgres guarda o que não cabe em label (usuários, quotas, sessões, histórico).
 
 Nomes prefixados evitam colisão com seus outros projetos no host: containers `cl-<slug>-<nó>`, redes `cl-<slug>-<rede>`.
 
 ### Reconciler + eventos
 
-Uma goroutine assina o stream `client.Events()` do Docker e empurra mudanças para o painel via WebSocket — a topologia é viva, sem polling. Em paralelo, um loop de reconciliação a cada 30s compara Docker × SQLite e corrige divergências (container morto, rede órfã).
+Uma goroutine assina o stream `client.Events()` do Docker e empurra mudanças para o painel via WebSocket — a topologia é viva, sem polling. Em paralelo, um loop de reconciliação a cada 30s compara Docker × Postgres e corrige divergências (container morto, rede órfã).
 
 Um **reaper** destrói labs após TTL de inatividade — obrigatório num VPS, senão a máquina enche em duas semanas.
 
@@ -190,7 +190,7 @@ cyber/
 │   ├── expose/              # sidecar socat, recreate, gerador de config do Traefik
 │   ├── execstream/          # exec compartilhado entre web terminal e bastion
 │   ├── auth/                # contas, convites, sessões, chaves SSH, RBAC, quotas
-│   ├── store/               # sqlite (modernc.org/sqlite) + migrations embutidas
+│   ├── store/               # postgres (jackc/pgx) + migrations embutidas
 │   └── api/                 # handlers REST + WebSocket
 ├── templates/               # catálogo YAML
 ├── web/                     # Vite + React
@@ -201,7 +201,7 @@ cyber/
     └── firewall/docker-user.rules
 ```
 
-**Dependências Go**: `docker/docker/client`, `charmbracelet/wish` + `bubbletea`, `go-chi/chi/v5`, `coder/websocket`, `modernc.org/sqlite` (Go puro — binário estático, sem cgo), `golang.org/x/crypto` (argon2id), `gopkg.in/yaml.v3`.
+**Dependências Go**: `docker/docker/client`, `charmbracelet/wish` + `bubbletea`, `go-chi/chi/v5`, `coder/websocket`, `jackc/pgx/v5` (driver puro em Go — binário estático, sem cgo), `golang.org/x/crypto` (argon2id), `gopkg.in/yaml.v3`.
 
 **Frontend**: `@xyflow/react` para a topologia (suporta arrastar nó para dentro de uma rede, que dispara `network connect`), `@xterm/xterm` + `addon-fit` para o terminal.
 
@@ -236,7 +236,7 @@ O `DECISOES.md` registra o caminho percorrido, não só o resultado — o valor 
 
 ## Fases de implementação
 
-**Fase 0 — fundação.** `go.mod`, esqueleto de diretórios, `docker-compose.yml` de desenvolvimento, SQLite com migrations embutidas, healthcheck. Instalar Go e Node nesta máquina (nenhum dos dois está presente hoje; só há Python 3.12 e Docker 29.1.3).
+**Fase 0 — fundação.** `go.mod`, esqueleto de diretórios, `docker-compose.yml` de desenvolvimento, PostgreSQL com migrations embutidas, healthcheck. Instalar Go e Node nesta máquina (nenhum dos dois está presente hoje; só há Python 3.12 e Docker 29.1.3).
 
 **Fase 1 — engine de labs.** Parser do YAML, provisioner (cria redes → containers → conecta → inicia), destruição idempotente, esquema de labels, reconciler e stream de eventos do Docker. Testável só por CLI, antes de existir UI.
 
@@ -260,7 +260,7 @@ O ponto sensível: você vai rodar containers **propositalmente vulneráveis** n
 - Regras em `DOCKER-USER` bloqueando tráfego das sub-redes de lab para faixas RFC1918 e para o IP do próprio host, exceto o necessário. Sem isso, um container comprometido enxerga os serviços internos do VPS.
 - `no-new-privileges`, limites de CPU/memória e PIDs em todo container de lab; `NET_ADMIN`/`NET_RAW` só nos nós que o template declara.
 - Rate limiting e fail2ban no bastion.
-- Backup do volume SQLite + do `acme.json` do Traefik.
+- Backup do volume do Postgres + do `acme.json` do Traefik.
 - Token Cloudflare com escopo mínimo: apenas `Zone:DNS:Edit` na zona usada.
 
 ---

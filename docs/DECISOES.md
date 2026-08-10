@@ -86,7 +86,7 @@ Oferecer os dois últimos em vez de escolher um tem valor didático próprio: d�
 
 ## Estado: labels do Docker como fonte da verdade
 
-**Decidido:** todo objeto criado carrega labels `cyberlab.*` (lab, owner, template, nó, papel). O SQLite guarda apenas o que não cabe em label — usuários, quotas, sessões, histórico.
+**Decidido:** todo objeto criado carrega labels `cyberlab.*` (lab, owner, template, nó, papel). O Postgres guarda apenas o que não cabe em label — usuários, quotas, sessões, histórico.
 
 Assim o backend se recupera sozinho após restart, reconstruindo o estado inteiro a partir do Docker, e a limpeza de emergência é um comando só. Um reconciler compara Docker e banco periodicamente; o stream `client.Events()` alimenta a topologia ao vivo, sem polling.
 
@@ -106,7 +106,7 @@ Autonomia reduz o gargalo de o instrutor provisionar tudo à mão, e a quota mai
 
 ## Stack
 
-**Go no backend** pelo SDK oficial do Docker e por compilar num binário único, fácil de levar para qualquer servidor. `modernc.org/sqlite` em vez do driver com cgo mantém o binário estático de verdade.
+**Go no backend** pelo SDK oficial do Docker e por compilar num binário único, fácil de levar para qualquer servidor. `jackc/pgx/v5`, driver puro em Go para o Postgres, mantém o binário estático de verdade — sem depender de cgo.
 
 **Vite + React + TanStack + shadcn/ui no frontend**, escolha do próprio projeto. `@xyflow/react` para a topologia, porque suporta arrastar um nó para dentro de uma rede — o gesto que dispara o `network connect`. `@xterm/xterm` para o terminal.
 
