@@ -31,8 +31,30 @@ type Manager struct {
 	AfterDestroy func(ctx context.Context, labID string) error
 }
 
-// Create provisiona um lab para um usuário, respeitando a quota dele.
+// TestLabTTLHours é o TTL de um lab de teste (ver CreateTest) — curto o
+// bastante para o reaper (varre a cada 5min) limpar logo, já que existe só
+// pra um instrutor conferir um rascunho antes de publicar.
+const TestLabTTLHours = 1
+
+// Create provisiona um lab para um usuário a partir de um template do
+// catálogo, pelo nome, respeitando a quota dele.
 func (m *Manager) Create(ctx context.Context, templateName, ownerID string) (*Provisioned, error) {
+	tmpl, err := m.Catalog.Get(templateName)
+	if err != nil {
+		return nil, err
+	}
+	return m.create(ctx, tmpl, ownerID, store.LabKindNormal)
+}
+
+// CreateTest provisiona um lab de teste a partir de um *Template resolvido
+// diretamente — sem passar pelo catálogo. É o que o editor de cenários (fase
+// 15) usa pra testar um rascunho antes de publicar: o template nunca precisa
+// estar no catálogo pra isto funcionar. Ganha TTL curto e a marca "test".
+func (m *Manager) CreateTest(ctx context.Context, tmpl *Template, ownerID string) (*Provisioned, error) {
+	return m.create(ctx, tmpl, ownerID, store.LabKindTest)
+}
+
+func (m *Manager) create(ctx context.Context, tmpl *Template, ownerID, kind string) (*Provisioned, error) {
 	owner, err := m.Store.GetUser(ctx, ownerID)
 	if err != nil {
 		return nil, fmt.Errorf("carregar dono do lab: %w", err)
@@ -41,12 +63,8 @@ func (m *Manager) Create(ctx context.Context, templateName, ownerID string) (*Pr
 		return nil, fmt.Errorf("conta %s está desativada", owner.Email)
 	}
 
-	tmpl, err := m.Catalog.Get(templateName)
-	if err != nil {
-		return nil, err
-	}
-
-	// Instrutor não tem teto: é ele quem prepara os cenários da aula.
+	// Instrutor não tem teto: é ele quem prepara os cenários da aula (e é o
+	// único que chega em CreateTest).
 	if !owner.IsInstructor() {
 		active, err := m.Store.CountActiveLabsByOwner(ctx, ownerID)
 		if err != nil {
@@ -62,6 +80,11 @@ func (m *Manager) Create(ctx context.Context, templateName, ownerID string) (*Pr
 		return nil, err
 	}
 
+	ttl := tmpl.TTLHours
+	if kind == store.LabKindTest {
+		ttl = TestLabTTLHours
+	}
+
 	// O provisionamento no Docker já terminou; se o registro falhar aqui,
 	// sobram containers sem dono no banco. Desfazer é mais seguro que
 	// deixar órfãos consumindo o VPS.
@@ -71,7 +94,8 @@ func (m *Manager) Create(ctx context.Context, templateName, ownerID string) (*Pr
 		OwnerID:  ownerID,
 		Template: tmpl.Name,
 		Status:   store.LabRunning,
-		TTLHours: tmpl.TTLHours,
+		Kind:     kind,
+		TTLHours: ttl,
 	}
 	if err := m.Store.CreateLab(ctx, rec); err != nil {
 		if dErr := m.Provisioner.Destroy(context.WithoutCancel(ctx), prov.LabID); dErr != nil {

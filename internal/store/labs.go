@@ -17,6 +17,15 @@ const (
 	LabDestroying   = "destroying"
 )
 
+// Tipos de lab. Um lab de teste nasce do editor de cenários (fase 15), a
+// partir de um rascunho ainda não publicado — kind existe só pra badge na
+// listagem do instrutor; TTL curto e invisibilidade pro aluno já vêm de graça
+// do TTLHours baixo e do modelo de posse existente.
+const (
+	LabKindNormal = "lab"
+	LabKindTest   = "test"
+)
+
 // Lab é o registro de um lab provisionado. O estado real dos containers e
 // redes vive nas labels do Docker; aqui fica só o que não cabe em label.
 type Lab struct {
@@ -25,6 +34,7 @@ type Lab struct {
 	OwnerID    string
 	Template   string
 	Status     string
+	Kind       string
 	TTLHours   int
 	LastSeenAt time.Time
 	CreatedAt  time.Time
@@ -40,14 +50,17 @@ func (s *Store) CreateLab(ctx context.Context, l Lab) error {
 	if l.Status == "" {
 		l.Status = LabProvisioning
 	}
+	if l.Kind == "" {
+		l.Kind = LabKindNormal
+	}
 	if l.TTLHours <= 0 {
 		l.TTLHours = 8
 	}
 
 	_, err := s.DB.ExecContext(ctx,
-		`INSERT INTO labs (id, slug, owner_id, template, status, ttl_hours)
-		 VALUES ($1, $2, $3, $4, $5, $6)`,
-		l.ID, l.Slug, l.OwnerID, l.Template, l.Status, l.TTLHours)
+		`INSERT INTO labs (id, slug, owner_id, template, status, ttl_hours, kind)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		l.ID, l.Slug, l.OwnerID, l.Template, l.Status, l.TTLHours, l.Kind)
 	if err != nil {
 		return fmt.Errorf("registrar lab %s: %w", l.Slug, err)
 	}
@@ -128,7 +141,7 @@ func (s *Store) MarkDestroyed(ctx context.Context, id string) error {
 	return nil
 }
 
-const labColumns = `SELECT id, slug, owner_id, template, status, ttl_hours, last_seen_at, created_at, destroyed_at FROM labs`
+const labColumns = `SELECT id, slug, owner_id, template, status, ttl_hours, kind, last_seen_at, created_at, destroyed_at FROM labs`
 
 func (s *Store) queryLabs(ctx context.Context, query string, args ...any) ([]Lab, error) {
 	rows, err := s.DB.QueryContext(ctx, query, args...)
@@ -142,7 +155,7 @@ func (s *Store) queryLabs(ctx context.Context, query string, args ...any) ([]Lab
 		var l Lab
 		var destroyed sql.NullTime
 		if err := rows.Scan(&l.ID, &l.Slug, &l.OwnerID, &l.Template, &l.Status,
-			&l.TTLHours, &l.LastSeenAt, &l.CreatedAt, &destroyed); err != nil {
+			&l.TTLHours, &l.Kind, &l.LastSeenAt, &l.CreatedAt, &destroyed); err != nil {
 			return nil, fmt.Errorf("ler lab: %w", err)
 		}
 		l.DestroyedAt = destroyed.Time
@@ -156,7 +169,7 @@ func (s *Store) scanLab(row *sql.Row) (Lab, error) {
 	var destroyed sql.NullTime
 
 	err := row.Scan(&l.ID, &l.Slug, &l.OwnerID, &l.Template, &l.Status,
-		&l.TTLHours, &l.LastSeenAt, &l.CreatedAt, &destroyed)
+		&l.TTLHours, &l.Kind, &l.LastSeenAt, &l.CreatedAt, &destroyed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Lab{}, ErrNotFound
 	}

@@ -3,6 +3,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -117,6 +118,20 @@ func (s *Server) Routes() http.Handler {
 					r.Post("/invites", s.handleCreateInvite)
 					r.Get("/users", s.handleListUsers)
 					r.Get("/templates/{name}/roteiro", s.handleGetRoteiro)
+
+					r.Post("/scenarios", s.handleCreateScenario)
+					r.Get("/scenarios", s.handleListScenarios)
+					r.Post("/scenarios/validate", s.handleValidateScenario)
+					r.Route("/scenarios/{id}", func(r chi.Router) {
+						r.Get("/", s.handleGetScenario)
+						r.Patch("/", s.handleUpdateScenario)
+						r.Get("/versions", s.handleListScenarioVersions)
+						r.Get("/versions/{versao}", s.handleGetScenarioVersion)
+						r.Post("/versions", s.handleAddScenarioVersion)
+						r.Post("/publish", s.handlePublishScenario)
+						r.Post("/archive", s.handleArchiveScenario)
+						r.Post("/test", s.handleTestScenario)
+					})
 				})
 			})
 		})
@@ -211,6 +226,31 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	}
 	// Um segundo objeto JSON no mesmo corpo indica requisição malformada, e
 	// aceitar em silêncio esconderia o problema de quem está integrando.
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		writeError(w, http.StatusBadRequest, "envie um único objeto JSON")
+		return false
+	}
+	return true
+}
+
+// decodeOptionalJSON é como decodeJSON, mas um corpo vazio é válido — usado
+// pelas rotas onde o corpo inteiro é opcional (ex.: publicar a versão mais
+// recente por padrão, quando nenhuma é informada). decodeJSON não serve aqui
+// porque trata corpo vazio como erro e já escreve a resposta antes de o
+// chamador poder decidir que está tudo bem.
+func decodeOptionalJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+
+	if err := dec.Decode(dst); err != nil {
+		if errors.Is(err, io.EOF) {
+			return true
+		}
+		writeError(w, http.StatusBadRequest, "corpo da requisição inválido: "+err.Error())
+		return false
+	}
 	if err := dec.Decode(&struct{}{}); err != io.EOF {
 		writeError(w, http.StatusBadRequest, "envie um único objeto JSON")
 		return false

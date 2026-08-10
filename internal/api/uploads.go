@@ -79,7 +79,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sc := store.Scenario{
+	sc := store.ScenarioUpload{
 		ID:           id,
 		Nome:         nome,
 		Versao:       versao,
@@ -88,7 +88,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		TamanhoBytes: tamanho,
 		SHA256:       sha,
 	}
-	if _, err := s.Store.CreateScenario(r.Context(), sc); err != nil {
+	if _, err := s.Store.CreateScenarioUpload(r.Context(), sc); err != nil {
 		// O objeto já está gravado no MinIO; não desfazemos o upload por uma
 		// falha só de metadado — é mais fácil recuperar reenviando o registro
 		// do que perder um upload de centenas de MB por um erro no Postgres.

@@ -65,7 +65,7 @@ func run(log *slog.Logger) error {
 	}
 	defer dc.Close()
 
-	catalog, err := lab.LoadCatalog(cfg.TemplatesDir)
+	catalog, err := lab.LoadCatalog(ctx, cfg.TemplatesDir, st)
 	if err != nil {
 		return err
 	}

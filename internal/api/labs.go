@@ -25,21 +25,28 @@ func (s *Server) handleListTemplates(w http.ResponseWriter, r *http.Request) {
 
 	out := make([]templateView, 0, len(tmpls))
 	for _, t := range tmpls {
-		v := templateView{
-			Name:        t.Name,
-			Description: t.Description,
-			TTLHours:    t.TTLHours,
-			HasRoteiro:  t.Roteiro != "",
-		}
-		for _, n := range t.Nodes {
-			v.Nodes = append(v.Nodes, n.Name)
-		}
-		for _, n := range t.Networks {
-			v.Networks = append(v.Networks, n.Name)
-		}
-		out = append(out, v)
+		out = append(out, toTemplateView(t))
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// toTemplateView monta a visão pública de um template — reusada pelo
+// catálogo e pelas respostas de validação/teste de cenário, para as duas
+// nunca divergirem na forma como descrevem o mesmo template.
+func toTemplateView(t *lab.Template) templateView {
+	v := templateView{
+		Name:        t.Name,
+		Description: t.Description,
+		TTLHours:    t.TTLHours,
+		HasRoteiro:  t.Roteiro != "",
+	}
+	for _, n := range t.Nodes {
+		v.Nodes = append(v.Nodes, n.Name)
+	}
+	for _, n := range t.Networks {
+		v.Networks = append(v.Networks, n.Name)
+	}
+	return v
 }
 
 // handleGetRoteiro devolve o guia da aula de um cenário.
@@ -71,6 +78,7 @@ type labView struct {
 	Slug       string `json:"slug"`
 	Template   string `json:"template"`
 	Status     string `json:"status"`
+	Kind       string `json:"kind"`
 	OwnerID    string `json:"owner_id"`
 	OwnerEmail string `json:"owner_email,omitempty"`
 	TTLHours   int    `json:"ttl_hours"`
@@ -113,6 +121,7 @@ func (s *Server) handleListLabs(w http.ResponseWriter, r *http.Request) {
 			Slug:       l.Slug,
 			Template:   l.Template,
 			Status:     l.Status,
+			Kind:       l.Kind,
 			OwnerID:    l.OwnerID,
 			OwnerEmail: emails[l.OwnerID],
 			TTLHours:   l.TTLHours,
