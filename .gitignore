@@ -28,6 +28,7 @@ data/
 *.db-wal
 acme.json
 deploy/traefik/dynamic/
+deploy/registry_htpasswd
 secrets/
 *.pem
 *.key

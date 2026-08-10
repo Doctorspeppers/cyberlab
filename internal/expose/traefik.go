@@ -119,6 +119,25 @@ func (m *Manager) writeTraefikConfig(ctx context.Context) error {
 		}
 	}
 
+	// O registry privado (fase 13) entra pelo mesmo motivo do painel: uma
+	// rota estática, sempre presente, que não vem de uma linha na tabela de
+	// exposições. Nenhum middleware de buffer aqui — camada de imagem tem
+	// centenas de MB, e bufferizar em disco antes de repassar estoura o
+	// container do Traefik.
+	if m.RegistryDomain != "" && m.RegistryService != "" {
+		cfg.HTTP.Routers["cyberlab-registry"] = traefikRouter{
+			Rule:        fmt.Sprintf("Host(`%s`)", m.RegistryDomain),
+			Service:     "cyberlab-registry",
+			EntryPoints: []string{"websecure"},
+			TLS:         m.tlsBlock(),
+		}
+		cfg.HTTP.Services["cyberlab-registry"] = traefikService{
+			LoadBalancer: traefikLB{
+				Servers: []traefikServer{{URL: "http://" + m.RegistryService}},
+			},
+		}
+	}
+
 	// Ordem estável para o arquivo não mudar sem que nada tenha mudado, o que
 	// faria o Traefik recarregar à toa.
 	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })

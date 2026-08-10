@@ -67,7 +67,61 @@ O painel lê esses valores de `/api/config` e monta os comandos SSH com a porta
 certa. Como descobrir quais portas o provedor libera está no
 [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
-## 5. Subir
+## 5. MinIO e registry privado (opcional)
+
+Fundação de armazenamento para autoria de cenários (fases 14-16) e um lugar
+real para as imagens de lab viverem, em vez de só no `docker images` deste
+host. Pule esta seção se não for usar nenhum dos dois agora — sem
+`MINIO_ROOT_USER`/`PASSWORD` no `.env`, o `cyberlabd` sobe normalmente com
+`/api/uploads` desligada, e sem `CYBERLAB_REGISTRY_DOMAIN` o registry não
+ganha rota no Traefik (mas continua acessível de dentro do host).
+
+No `.env`, preencha:
+
+```ini
+MINIO_ROOT_USER=cyberlab
+MINIO_ROOT_PASSWORD=<uma senha forte, gerada agora>
+REGISTRY_HTTP_SECRET=<gere com: openssl rand -hex 32>
+CYBERLAB_REGISTRY_DOMAIN=registry.labs.seudominio.com
+```
+
+`registry.labs.seudominio.com` precisa cair sob o mesmo wildcard
+`*.labs.seudominio.com` do passo 2 — nenhum DNS ou certificado novo é
+necessário.
+
+Gere a credencial de push (`htpasswd` vem no pacote `apache2-utils`):
+
+```bash
+sudo apt install -y apache2-utils
+htpasswd -Bbn <usuário> <senha> > deploy/registry_htpasswd
+```
+
+O arquivo é lido pelo container do registry; não é versionado (mesmo
+tratamento do `.env`).
+
+Suba os serviços e crie os dois buckets uma única vez — o MinIO não os cria
+sozinho:
+
+```bash
+docker compose --env-file .env -f deploy/docker-compose.prod.yml up -d minio registry
+
+docker run --rm --network cyberlab-internal \
+  -e MC_HOST_local=http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio:9000 \
+  minio/mc mb --ignore-existing local/registry local/cyberlab
+```
+
+Teste o login e o push antes de seguir:
+
+```bash
+docker login registry.labs.seudominio.com   # usuário/senha do htpasswd acima
+docker tag alpine:3.22 registry.labs.seudominio.com/teste:1
+docker push registry.labs.seudominio.com/teste:1
+```
+
+Um push sem `docker login` deve ser recusado com `401 Unauthorized` — se não
+for, o `REGISTRY_AUTH_HTPASSWD_PATH` não está apontando para o arquivo certo.
+
+## 6. Subir
 
 ```bash
 docker compose --env-file .env -f deploy/docker-compose.prod.yml up -d --build
@@ -81,7 +135,7 @@ falha reclamando de variável ausente.
 A primeira emissão de certificado leva um ou dois minutos. Quando o log do
 Traefik parar de falar em ACME, `https://labs.seudominio.com` responde.
 
-## 6. Vindo de uma instalação com SQLite
+## 7. Vindo de uma instalação com SQLite
 
 Se você já rodava a versão anterior, traga as contas antes de criar qualquer
 usuário novo:
@@ -95,7 +149,7 @@ Traz contas, chaves SSH e convites pendentes. Não traz labs: o estado deles viv
 nas labels do Docker, e os que estiverem no ar são reconhecidos sozinhos. O
 comando é idempotente — rodar de novo não duplica nada.
 
-## 7. Primeiro instrutor
+## 8. Primeiro instrutor
 
 O primeiro instrutor não tem quem o convide, então é criado pela CLI dentro do
 container:
@@ -110,7 +164,7 @@ docker compose --env-file .env -f deploy/docker-compose.prod.yml exec -T cyberla
 
 Daí em diante, tudo pelo painel: os alunos entram por link de convite.
 
-## 8. Firewall — leia antes de considerar seguro
+## 9. Firewall — leia antes de considerar seguro
 
 **A publicação de porta do Docker usa DNAT e é avaliada antes do ufw.** Um
 `ufw deny` numa porta de container não bloqueia nada; apenas parece bloquear.
@@ -148,7 +202,7 @@ sudo ufw allow 30000:32000/tcp   # faixa das portas publicadas pelos labs
 sudo ufw enable
 ```
 
-## 9. Proteção do bastion
+## 10. Proteção do bastion
 
 A porta 2222 fica exposta e recebe varredura constante. O bastion só aceita
 chave pública — não há senha para adivinhar —, mas limitar a taxa evita o ruído
@@ -168,7 +222,7 @@ EOF
 sudo systemctl restart fail2ban
 ```
 
-## 10. Backup
+## 11. Backup
 
 Dois volumes importam. O `acme.json` guarda o certificado; perdê-lo apenas
 força uma reemissão, mas o Let's Encrypt tem limite de taxa, então vale
@@ -189,7 +243,7 @@ docker run --rm -v cyberlab_traefik-acme:/acme:ro -v "$PWD/backup:/backup" \
 Restaurar é `gunzip -c ... | psql -U cyberlab cyberlab` num banco vazio. As
 migrations não precisam rodar antes: o dump traz o schema.
 
-## 11. Atualizar
+## 12. Atualizar
 
 ```bash
 git pull

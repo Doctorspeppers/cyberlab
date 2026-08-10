@@ -27,7 +27,7 @@ networks:
 
 nodes:
   - name: pc
-    image: cyberlab/aula-portas:1
+    image: registry.labs.pepper.dev.br/cyberlab/aula-portas:1
     networks: [sala]
     shell: /bin/bash
     # tcpdump precisa ler pacotes crus. Ver a própria conversa passando em

@@ -16,6 +16,7 @@ import (
 	"github.com/Doctorspeppers/cyberlab/internal/execstream"
 	"github.com/Doctorspeppers/cyberlab/internal/expose"
 	"github.com/Doctorspeppers/cyberlab/internal/lab"
+	"github.com/Doctorspeppers/cyberlab/internal/objects"
 	"github.com/Doctorspeppers/cyberlab/internal/store"
 	"github.com/Doctorspeppers/cyberlab/web"
 )
@@ -29,6 +30,7 @@ type Server struct {
 	Exec       *execstream.Streamer
 	Coop       *execstream.Registry
 	Expose     *expose.Manager
+	Objects    *objects.Client
 	Log        *slog.Logger
 
 	// Version é a versão do binário, reportada pelo /healthz.
@@ -49,6 +51,11 @@ type Server struct {
 	// produção, onde tudo passa por HTTPS, e desligado em desenvolvimento
 	// sobre HTTP puro — senão o navegador descarta o cookie em silêncio.
 	SecureCookies bool
+
+	// UploadMaxBytes é o teto de tamanho de arquivo aceito por
+	// /api/uploads. Vazio (zero) desliga a rota — sem um bucket configurado
+	// não há onde gravar.
+	UploadMaxBytes int64
 }
 
 // maxBodyBytes limita o corpo das requisições. Nenhum payload legítimo desta
@@ -119,6 +126,12 @@ func (s *Server) Routes() http.Handler {
 		r.With(s.requireAuth).Get("/events", s.handleEvents)
 		r.With(s.requireAuth).Get("/labs/{slug}/nodes/{node}/terminal", s.handleTerminal)
 		r.With(s.requireAuth).Get("/sessions/{id}/attach", s.handleAttachSession)
+
+		// Uploads também ficam fora do Timeout: um bundle de cenário de
+		// centenas de MB não sobe em 30s. Só existe com o MinIO configurado.
+		if s.Objects != nil {
+			r.With(s.requireAuth, s.requireInstructor).Post("/uploads", s.handleUpload)
+		}
 
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "rota não encontrada")

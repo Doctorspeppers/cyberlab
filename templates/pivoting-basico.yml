@@ -24,7 +24,7 @@ networks:
 
 nodes:
   - name: kali
-    image: cyberlab/atacante:1
+    image: registry.labs.pepper.dev.br/cyberlab/atacante:1
     networks: [dmz]
     capabilities: [NET_ADMIN, NET_RAW]
     # Precisa de saída para instalar ferramentas com apt durante a aula.

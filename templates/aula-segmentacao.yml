@@ -41,7 +41,7 @@ nodes:
   # pergunta que move a aula: por que o `descobrir` acha menos gente que na
   # aula passada?
   - name: visitante
-    image: cyberlab/aula-portas:1
+    image: registry.labs.pepper.dev.br/cyberlab/aula-portas:1
     networks: [publica]
     shell: /bin/bash
     capabilities: [NET_RAW]
@@ -54,7 +54,7 @@ nodes:
   # rodando aqui ele varre um lado só. Ler o fonte para entender por quê é
   # exatamente o exercício que a imagem foi feita para permitir.
   - name: app
-    image: cyberlab/aula-portas:1
+    image: registry.labs.pepper.dev.br/cyberlab/aula-portas:1
     networks: [publica, privada]
     shell: /bin/bash
     capabilities: [NET_RAW]
@@ -62,7 +62,7 @@ nodes:
   # O que a segmentação existe para proteger. Não fala com o visitante — até
   # alguém conectar as duas coisas.
   - name: banco
-    image: cyberlab/aula-portas:1
+    image: registry.labs.pepper.dev.br/cyberlab/aula-portas:1
     networks: [privada]
     shell: /bin/bash
     capabilities: [NET_RAW]
