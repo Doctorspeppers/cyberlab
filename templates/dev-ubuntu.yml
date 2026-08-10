@@ -25,7 +25,7 @@ networks:
 
 nodes:
   - name: dev
-    image: cyberlab/dev:1
+    image: registry.labs.pepper.dev.br/cyberlab/dev:1
     networks: [projeto]
     # Instalar dependência é parte do trabalho; sem saída, não há aula.
     egress: true

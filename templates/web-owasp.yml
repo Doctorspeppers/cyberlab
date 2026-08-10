@@ -16,7 +16,7 @@ networks:
 
 nodes:
   - name: estacao
-    image: cyberlab/atacante:1
+    image: registry.labs.pepper.dev.br/cyberlab/atacante:1
     networks: [lab]
     capabilities: [NET_RAW]
     egress: true

@@ -6,8 +6,10 @@
 | `cyberlab/dev:1` | `ubuntu:24.04` | 1,83 GB | Aula de desenvolvimento |
 | `cyberlab/aula-portas:1` | `ubuntu:24.04` | 448 MB | Aula sobre portas e conexões TCP |
 
-Ambas são construídas no servidor e usadas sem registry: `EnsureImage` consulta
-a imagem local antes de tentar baixar.
+Construídas com `deploy/images/build.sh`, que builda, tagueia local **e**
+para o registry privado (`registry.labs.pepper.dev.br`, fase 13), e dá push.
+`EnsureImage` consulta a imagem local antes de tentar baixar, então mesmo sem
+`docker login` feito o provisionador encontra a tag local sem prefixo.
 
 ## Por que existe uma imagem própria de atacante
 
@@ -33,19 +35,21 @@ Construir uma vez e reusar troca isso por um download só, no servidor.
 ## Construir
 
 ```bash
-docker build -t cyberlab/atacante:1 deploy/images/atacante
+docker login registry.labs.pepper.dev.br   # uma vez por máquina
+./deploy/images/build.sh atacante 1
 ```
 
-O provisionador usa a imagem local quando ela existe — `EnsureImage` consulta
-antes de baixar —, então isto já funciona **sem registry**. Quando a fase 13
-entregar o registry ([#1](https://github.com/Doctorspeppers/cyberlab/issues/1)),
-basta marcar e empurrar para que outras máquinas também a usem.
+Builda, tagueia `cyberlab/atacante:1` (local) e
+`registry.labs.pepper.dev.br/cyberlab/atacante:1` (registry), e dá push da
+segunda. O provisionador usa a imagem local quando ela existe — `EnsureImage`
+consulta antes de baixar —, então mesmo sem `docker login` o build local
+sozinho já funciona; o push só importa pra outra máquina puxar a mesma
+imagem sem rebuildar.
 
 Para uma imagem enxuta, sem o Metasploit, que sozinho passa de 2 GB:
 
 ```bash
-docker build --build-arg COM_METASPLOIT=false -t cyberlab/atacante:1-enxuta \
-  deploy/images/atacante
+./deploy/images/build.sh atacante 1-enxuta --build-arg COM_METASPLOIT=false
 ```
 
 ## O que vem dentro
@@ -70,8 +74,8 @@ Para acrescentar ferramenta, edite o `Dockerfile`, suba a tag e aponte os
 templates:
 
 ```bash
-docker build -t cyberlab/atacante:2 deploy/images/atacante
-sed -i 's|cyberlab/atacante:1|cyberlab/atacante:2|' templates/*.yml
+./deploy/images/build.sh atacante 2
+sed -i 's|cyberlab/atacante:1|registry.labs.pepper.dev.br/cyberlab/atacante:2|' templates/*.yml
 ```
 
 Marcar versão em vez de reusar `:1` evita o pior dos casos: um aluno com a
@@ -85,7 +89,7 @@ programando, não atacando. A de ataque não serve para isso — é Kali com
 wordlists e Metasploit e **nenhum runtime**.
 
 ```bash
-docker build -t cyberlab/dev:1 deploy/images/dev
+./deploy/images/build.sh dev 1
 ```
 
 | Categoria | O que vem |
@@ -135,7 +139,7 @@ em `/opt/aula/bin` dentro do container, ou no navegador —, e o material da aul
 pode ser corrigido sem tocar na plataforma.
 
 ```bash
-docker build --build-arg AULA_REF=v4 -t cyberlab/aula-portas:1 deploy/images/aula-portas
+./deploy/images/build.sh aula-portas 1 --build-arg AULA_REF=v4
 ```
 
 `AULA_REF` é uma **tag**, nunca `main`. Duas razões: o Docker cacheia a camada

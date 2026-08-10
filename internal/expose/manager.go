@@ -48,6 +48,12 @@ type Manager struct {
 	// para o Traefik roteá-lo no domínio raiz. Vazio não publica o painel.
 	PanelService string
 
+	// RegistryDomain e RegistryService seguem o mesmo par que Domain/
+	// PanelService, mas para o registry Docker privado (fase 13). Vazio não
+	// publica o registry.
+	RegistryDomain  string
+	RegistryService string
+
 	// ForceHTTP1 faz os roteadores anunciarem apenas http/1.1 no ALPN.
 	//
 	// WebSocket sobre HTTP/2 depende do CONNECT estendido do RFC 8441, que o

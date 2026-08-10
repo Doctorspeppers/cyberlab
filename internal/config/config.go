@@ -64,6 +64,28 @@ type Config struct {
 	// Traefik roteá-lo no domínio raiz.
 	PanelService string
 
+	// RegistryDomain é o domínio do registry Docker privado (fase 13). Vazio
+	// desliga a rota — o registry continua acessível só de dentro do host.
+	RegistryDomain string
+
+	// RegistryService é host:porta do registry na rede do control plane.
+	RegistryService string
+
+	// S3Endpoint, S3AccessKey e S3SecretKey são as credenciais do MinIO
+	// usado tanto pelo storage do registry quanto pelo upload de cenários.
+	// AccessKey/SecretKey vazios desligam /api/uploads: sem credencial não
+	// há como abrir o cliente.
+	S3Endpoint  string
+	S3AccessKey string
+	S3SecretKey string
+
+	// S3Bucket é o bucket usado pelo cyberlabd para gravar cenários — não o
+	// bucket do registry, que é interno à configuração dele mesmo.
+	S3Bucket string
+
+	// UploadMaxBytes é o teto de tamanho aceito por /api/uploads.
+	UploadMaxBytes int64
+
 	// ForceHTTP1 anuncia apenas http/1.1 no ALPN dos roteadores, o que faz o
 	// WebSocket funcionar em navegador. Desligado por padrão.
 	ForceHTTP1 bool
@@ -111,6 +133,22 @@ func Load() (Config, error) {
 		PortMin:             30000,
 		PortMax:             32000,
 		ShutdownTimeout:     15 * time.Second,
+
+		RegistryDomain:  os.Getenv("CYBERLAB_REGISTRY_DOMAIN"),
+		RegistryService: env("CYBERLAB_REGISTRY_SERVICE", "registry:5000"),
+		S3Endpoint:      env("CYBERLAB_S3_ENDPOINT", "minio:9000"),
+		S3AccessKey:     os.Getenv("MINIO_ROOT_USER"),
+		S3SecretKey:     os.Getenv("MINIO_ROOT_PASSWORD"),
+		S3Bucket:        env("CYBERLAB_S3_BUCKET", "cyberlab"),
+		UploadMaxBytes:  838860800, // 800MB, o teto que a issue do registry já definiu
+	}
+
+	if v := os.Getenv("CYBERLAB_UPLOAD_MAX_BYTES"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 1 {
+			return Config{}, fmt.Errorf("CYBERLAB_UPLOAD_MAX_BYTES deve ser um número positivo de bytes, recebido %q", v)
+		}
+		c.UploadMaxBytes = n
 	}
 
 	if v := os.Getenv("CYBERLAB_SHUTDOWN_TIMEOUT"); v != "" {

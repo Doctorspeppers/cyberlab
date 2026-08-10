@@ -18,6 +18,7 @@ import (
 	"github.com/Doctorspeppers/cyberlab/internal/execstream"
 	"github.com/Doctorspeppers/cyberlab/internal/expose"
 	"github.com/Doctorspeppers/cyberlab/internal/lab"
+	"github.com/Doctorspeppers/cyberlab/internal/objects"
 	"github.com/Doctorspeppers/cyberlab/internal/store"
 )
 
@@ -115,6 +116,28 @@ func run(log *slog.Logger) error {
 		ForceHTTP1:        cfg.ForceHTTP1,
 		PortMin:           cfg.PortMin,
 		PortMax:           cfg.PortMax,
+		RegistryDomain:    cfg.RegistryDomain,
+		RegistryService:   cfg.RegistryService,
+	}
+
+	// O MinIO é opcional (fase 13, ainda sem consumidor além do próprio
+	// endpoint de upload): sem credencial, ou com o bucket ainda não criado,
+	// /api/uploads fica desligada — não é motivo para o processo inteiro
+	// falhar ao subir.
+	var objClient *objects.Client
+	if cfg.S3AccessKey != "" && cfg.S3SecretKey != "" {
+		// useSSL=false: o tráfego para o MinIO fica inteiro na rede interna
+		// do compose, sem sair do host — TLS aqui só adicionaria manutenção
+		// de certificado sem ganho de segurança real.
+		oc, ocErr := objects.New(ctx, cfg.S3Endpoint, cfg.S3AccessKey, cfg.S3SecretKey, cfg.S3Bucket, false)
+		if ocErr != nil {
+			log.Warn("MinIO configurado mas inacessível: /api/uploads fica desligada", "error", ocErr)
+		} else {
+			objClient = oc
+			log.Info("conectado ao MinIO", "endpoint", cfg.S3Endpoint, "bucket", cfg.S3Bucket)
+		}
+	} else {
+		log.Info("MinIO não configurado: /api/uploads fica desligada")
 	}
 
 	manager.AfterDestroy = exposer.CleanupLab
@@ -126,20 +149,22 @@ func run(log *slog.Logger) error {
 	}
 
 	srv := &api.Server{
-		Store:         st,
-		Docker:        dc,
-		Manager:       manager,
-		Reconciler:    reconciler,
-		Exec:          streamer,
-		Coop:          coop,
-		Expose:        exposer,
-		Log:           log,
-		Version:       version,
-		BaseURL:       cfg.BaseURL,
-		SecureCookies: cfg.SecureCookies,
-		SSHHost:       cfg.SSHPublicHost,
-		SSHPort:       cfg.SSHPublicPort,
-		Domain:        cfg.Domain,
+		Store:          st,
+		Docker:         dc,
+		Manager:        manager,
+		Reconciler:     reconciler,
+		Exec:           streamer,
+		Coop:           coop,
+		Expose:         exposer,
+		Objects:        objClient,
+		Log:            log,
+		Version:        version,
+		BaseURL:        cfg.BaseURL,
+		SecureCookies:  cfg.SecureCookies,
+		SSHHost:        cfg.SSHPublicHost,
+		SSHPort:        cfg.SSHPublicPort,
+		Domain:         cfg.Domain,
+		UploadMaxBytes: cfg.UploadMaxBytes,
 	}
 
 	if !cfg.SecureCookies {
