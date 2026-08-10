@@ -126,6 +126,12 @@ services:
       # registry em si — o serviço sobe de qualquer forma.
       CYBERLAB_REGISTRY_DOMAIN: ${CYBERLAB_REGISTRY_DOMAIN:-}
       CYBERLAB_REGISTRY_SERVICE: registry:5000
+      # O registry exige credencial pra qualquer operação, inclusive pull —
+      # sem isso o provisionador não conseguiria baixar uma imagem que só
+      # existe nele. Conta de serviço própria, separada da credencial humana
+      # usada em `docker login`.
+      CYBERLAB_REGISTRY_USER: ${CYBERLAB_REGISTRY_USER:-}
+      CYBERLAB_REGISTRY_PASSWORD: ${CYBERLAB_REGISTRY_PASSWORD:-}
       # Mesma credencial do serviço minio abaixo: um só par de chaves S3,
       # usado tanto pelo storage do registry quanto pelo upload de cenários.
       CYBERLAB_S3_ENDPOINT: minio:9000
@@ -206,6 +212,13 @@ services:
       REGISTRY_STORAGE_S3_SECRETKEY: ${MINIO_ROOT_PASSWORD}
       REGISTRY_STORAGE_S3_SECURE: "false"
       REGISTRY_STORAGE_S3_V4AUTH: "true"
+      # Sem isso o registry redireciona quem baixa o blob direto pro MinIO
+      # (http://minio:9000/...) em vez de servir o conteúdo ele mesmo. Quem
+      # faz o pull de verdade é o dockerd do host, que não resolve "minio" —
+      # esse nome só existe na rede Docker interna, não no host. Com o
+      # redirect desligado, tudo passa pelo registry, que já está acessível
+      # de fora via Traefik.
+      REGISTRY_STORAGE_REDIRECT_DISABLE: "true"
 
     volumes:
       # Arquivo pequeno, gerado uma vez (veja DEPLOY.md), tratado como
@@ -286,10 +299,15 @@ networks:
   # uma por lab.
   edge:
     name: cyberlab-edge
-  # Rede interna do próprio cyberlab (postgres + cyberlabd + cyberlab-ssh) —
-  # não é mais compartilhada com nenhum outro projeto do host.
+  # Rede interna do próprio cyberlab (postgres + cyberlabd + cyberlab-ssh,
+  # agora também minio e registry) — não é mais compartilhada com nenhum
+  # outro projeto do host. external: true porque a migração de rede de
+  # 2026-08-10 recriou esta rede à mão (docker network create), fora do
+  # compose — sem isso, o compose recusa reconhecê-la como sua e a subida
+  # falha com "network ... exists but was not created by compose".
   internal:
     name: cyberlab-internal
+    external: true
   # Redes de borda dos outros projetos do host — o Traefik entra em cada
   # uma pra rotear por nome de container, mas cada projeto só compartilha
   # rede com o Traefik, nunca entre si. Criadas pelos próprios compose

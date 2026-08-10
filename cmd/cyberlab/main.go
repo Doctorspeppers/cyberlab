@@ -166,6 +166,16 @@ func open(ctx context.Context, withDocker bool) (*app, error) {
 			st.Close()
 			return nil, err
 		}
+		if cfg.RegistryUser != "" && cfg.RegistryPassword != "" {
+			auth, err := dockerx.EncodeRegistryAuth(cfg.RegistryUser, cfg.RegistryPassword)
+			if err != nil {
+				dc.Close()
+				st.Close()
+				return nil, err
+			}
+			dc.RegistryAuth = auth
+			dc.RegistryHost = cfg.RegistryDomain
+		}
 		catalog, err := lab.LoadCatalog(cfg.TemplatesDir)
 		if err != nil {
 			dc.Close()

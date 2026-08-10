@@ -71,6 +71,14 @@ type Config struct {
 	// RegistryService é host:porta do registry na rede do control plane.
 	RegistryService string
 
+	// RegistryUser e RegistryPassword autenticam os pulls do próprio
+	// cyberlabd contra o registry — ele exige credencial pra qualquer
+	// operação, não só push. Uma conta de serviço própria, separada da
+	// credencial humana de `docker login`, então trocar uma não derruba a
+	// outra.
+	RegistryUser     string
+	RegistryPassword string
+
 	// S3Endpoint, S3AccessKey e S3SecretKey são as credenciais do MinIO
 	// usado tanto pelo storage do registry quanto pelo upload de cenários.
 	// AccessKey/SecretKey vazios desligam /api/uploads: sem credencial não
@@ -134,13 +142,15 @@ func Load() (Config, error) {
 		PortMax:             32000,
 		ShutdownTimeout:     15 * time.Second,
 
-		RegistryDomain:  os.Getenv("CYBERLAB_REGISTRY_DOMAIN"),
-		RegistryService: env("CYBERLAB_REGISTRY_SERVICE", "registry:5000"),
-		S3Endpoint:      env("CYBERLAB_S3_ENDPOINT", "minio:9000"),
-		S3AccessKey:     os.Getenv("MINIO_ROOT_USER"),
-		S3SecretKey:     os.Getenv("MINIO_ROOT_PASSWORD"),
-		S3Bucket:        env("CYBERLAB_S3_BUCKET", "cyberlab"),
-		UploadMaxBytes:  838860800, // 800MB, o teto que a issue do registry já definiu
+		RegistryDomain:   os.Getenv("CYBERLAB_REGISTRY_DOMAIN"),
+		RegistryService:  env("CYBERLAB_REGISTRY_SERVICE", "registry:5000"),
+		RegistryUser:     os.Getenv("CYBERLAB_REGISTRY_USER"),
+		RegistryPassword: os.Getenv("CYBERLAB_REGISTRY_PASSWORD"),
+		S3Endpoint:       env("CYBERLAB_S3_ENDPOINT", "minio:9000"),
+		S3AccessKey:      os.Getenv("MINIO_ROOT_USER"),
+		S3SecretKey:      os.Getenv("MINIO_ROOT_PASSWORD"),
+		S3Bucket:         env("CYBERLAB_S3_BUCKET", "cyberlab"),
+		UploadMaxBytes:   838860800, // 800MB, o teto que a issue do registry já definiu
 	}
 
 	if v := os.Getenv("CYBERLAB_UPLOAD_MAX_BYTES"); v != "" {
