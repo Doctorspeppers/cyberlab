@@ -176,7 +176,7 @@ func open(ctx context.Context, withDocker bool) (*app, error) {
 			dc.RegistryAuth = auth
 			dc.RegistryHost = cfg.RegistryDomain
 		}
-		catalog, err := lab.LoadCatalog(cfg.TemplatesDir)
+		catalog, err := lab.LoadCatalog(ctx, cfg.TemplatesDir, st)
 		if err != nil {
 			dc.Close()
 			st.Close()
@@ -213,7 +213,13 @@ func cmdTemplates(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	catalog, err := lab.LoadCatalog(cfg.TemplatesDir)
+	st, err := store.Open(ctx, cfg.DBDSN)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	catalog, err := lab.LoadCatalog(ctx, cfg.TemplatesDir, st)
 	if err != nil {
 		return err
 	}

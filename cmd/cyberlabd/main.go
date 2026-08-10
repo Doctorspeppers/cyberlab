@@ -73,7 +73,7 @@ func run(log *slog.Logger) error {
 		dc.RegistryHost = cfg.RegistryDomain
 	}
 
-	catalog, err := lab.LoadCatalog(cfg.TemplatesDir)
+	catalog, err := lab.LoadCatalog(ctx, cfg.TemplatesDir, st)
 	if err != nil {
 		return err
 	}
@@ -89,8 +89,9 @@ func run(log *slog.Logger) error {
 		Log:         log,
 	}
 	reaper := &lab.Reaper{Manager: manager, Log: log}
+	refresher := &lab.CatalogRefresher{Catalog: catalog, Log: log}
 
-	// Os dois laços de fundo morrem junto com o contexto do processo; nenhum
+	// Os três laços de fundo morrem junto com o contexto do processo; nenhum
 	// deles precisa sobreviver ao shutdown.
 	go func() {
 		if err := reconciler.Run(ctx); err != nil {
@@ -100,6 +101,11 @@ func run(log *slog.Logger) error {
 	go func() {
 		if err := reaper.Run(ctx); err != nil {
 			log.Error("reaper encerrou com erro", "error", err)
+		}
+	}()
+	go func() {
+		if err := refresher.Run(ctx); err != nil {
+			log.Error("atualizador de catálogo encerrou com erro", "error", err)
 		}
 	}()
 

@@ -1,41 +1,63 @@
 package lab
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/Doctorspeppers/cyberlab/internal/store"
 )
 
-// Catalog é o conjunto de templates disponíveis, carregado de um diretório.
+// CatalogProblem descreve um item do catálogo que falhou ao carregar — de
+// disco ou do banco. Fica registrado, nunca silenciado, mas não derruba o
+// resto do catálogo.
+type CatalogProblem struct {
+	Source string // "disco" ou "banco"
+	Name   string // nome do arquivo, ou slug do cenário
+	Err    error
+}
+
+// Catalog é o conjunto de templates disponíveis, mesclando os .yml do
+// diretório (versionados no git, exemplos que ninguém apaga por engano) com
+// os cenários publicados no banco (autorados pelo editor, fase 15).
 type Catalog struct {
-	dir string
+	dir   string
+	store *store.Store // nil: modo somente-disco, usado pelos testes
 
 	mu        sync.RWMutex
 	templates map[string]*Template
+	problems  []CatalogProblem
 }
 
-// LoadCatalog lê todos os .yml/.yaml do diretório. Um template inválido faz a
-// carga inteira falhar: é preferível descobrir na subida do serviço a
-// descobrir no meio de uma aula.
-func LoadCatalog(dir string) (*Catalog, error) {
-	c := &Catalog{dir: dir, templates: map[string]*Template{}}
-	if err := c.Reload(); err != nil {
+// LoadCatalog monta o catálogo inicial. st pode ser nil para operar só com o
+// diretório de disco — é o caso dos testes deste pacote.
+func LoadCatalog(ctx context.Context, dir string, st *store.Store) (*Catalog, error) {
+	c := &Catalog{dir: dir, store: st, templates: map[string]*Template{}}
+	if err := c.Reload(ctx); err != nil {
 		return nil, err
 	}
 	return c, nil
 }
 
-// Reload relê o diretório. Permite editar um template sem reiniciar o serviço.
-func (c *Catalog) Reload() error {
+// Reload relê o diretório e, se houver banco configurado, os cenários
+// publicados nele. Cada item carrega isoladamente: um YAML quebrado — em
+// disco ou digitado numa tela — vira um CatalogProblem e some da lista de
+// templates, sem derrubar os demais. É o que torna seguro autorar um cenário
+// em produção: o pior caso de um erro de indentação é aquele cenário sumir,
+// não o catálogo da turma inteira.
+func (c *Catalog) Reload(ctx context.Context) error {
 	entries, err := os.ReadDir(c.dir)
 	if err != nil {
 		return fmt.Errorf("ler catálogo em %s: %w", c.dir, err)
 	}
 
 	loaded := make(map[string]*Template)
+	var problems []CatalogProblem
+
 	for _, e := range entries {
 		if e.IsDir() {
 			continue
@@ -48,34 +70,82 @@ func (c *Catalog) Reload() error {
 		path := filepath.Join(c.dir, e.Name())
 		data, err := os.ReadFile(path)
 		if err != nil {
-			return fmt.Errorf("ler template %s: %w", path, err)
+			problems = append(problems, CatalogProblem{"disco", e.Name(), fmt.Errorf("ler %s: %w", path, err)})
+			continue
 		}
 
 		t, err := ParseTemplate(data)
 		if err != nil {
-			return fmt.Errorf("template %s: %w", path, err)
+			problems = append(problems, CatalogProblem{"disco", e.Name(), err})
+			continue
 		}
-		if prev, dup := loaded[t.Name]; dup {
-			return fmt.Errorf("template %q declarado em dois arquivos (%s e %s)", t.Name, prev.Name, path)
+		if _, dup := loaded[t.Name]; dup {
+			problems = append(problems, CatalogProblem{"disco", e.Name(),
+				fmt.Errorf("template %q já declarado em outro arquivo", t.Name)})
+			continue
 		}
 
-		roteiro, err := readRoteiro(path)
-		if err != nil {
-			return err
+		if roteiro, err := readRoteiro(path); err != nil {
+			problems = append(problems, CatalogProblem{"disco", e.Name(), err})
+		} else {
+			t.Roteiro = roteiro
 		}
-		t.Roteiro = roteiro
 
 		loaded[t.Name] = t
 	}
 
+	if c.store != nil {
+		scenarios, err := c.store.ListPublishedScenarios(ctx)
+		if err != nil {
+			return fmt.Errorf("listar cenários publicados: %w", err)
+		}
+
+		for _, sc := range scenarios {
+			v, err := c.store.GetScenarioVersion(ctx, sc.ID, sc.VersaoAtual)
+			if err != nil {
+				problems = append(problems, CatalogProblem{"banco", sc.Slug, err})
+				continue
+			}
+
+			t, err := ParseTemplate([]byte(v.YAML))
+			if err != nil {
+				problems = append(problems, CatalogProblem{"banco", sc.Slug, err})
+				continue
+			}
+			if t.Name != sc.Slug {
+				problems = append(problems, CatalogProblem{"banco", sc.Slug,
+					fmt.Errorf("nome do template (%q) não bate com o slug do cenário (%q)", t.Name, sc.Slug)})
+				continue
+			}
+
+			// O banco sempre vence um nome repetido em disco — mas o
+			// conflito é registrado, nunca silenciado.
+			if _, dup := loaded[t.Name]; dup {
+				problems = append(problems, CatalogProblem{"banco", sc.Slug,
+					fmt.Errorf("nome %q também existe em disco; o cenário do banco prevalece", t.Name)})
+			}
+			loaded[t.Name] = t
+		}
+	}
+
 	if len(loaded) == 0 {
-		return fmt.Errorf("nenhum template encontrado em %s", c.dir)
+		return fmt.Errorf("nenhum template encontrado em %s nem no banco", c.dir)
 	}
 
 	c.mu.Lock()
 	c.templates = loaded
+	c.problems = problems
 	c.mu.Unlock()
 	return nil
+}
+
+// Problems devolve os itens que falharam na última carga.
+func (c *Catalog) Problems() []CatalogProblem {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	out := make([]CatalogProblem, len(c.problems))
+	copy(out, c.problems)
+	return out
 }
 
 // roteiroSuffix é o sufixo do arquivo irmão que guarda o roteiro da aula.

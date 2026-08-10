@@ -97,6 +97,11 @@ var (
 	capRE = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 )
 
+// ValidName informa se s é um nome válido de template, rede ou nó — mesma
+// regra usada internamente por Validate. Exportada para o editor de cenários
+// (fase 15) dar feedback instantâneo de formato de slug sem duplicar a regra.
+func ValidName(s string) bool { return nameRE.MatchString(s) }
+
 // ParseTemplate lê e valida um template. Um template inválido nunca chega ao
 // provisionamento: é melhor falhar aqui, na carga do catálogo, do que no meio
 // de uma aula.

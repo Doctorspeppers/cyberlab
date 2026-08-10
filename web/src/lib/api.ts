@@ -20,11 +20,94 @@ export interface Template {
   has_roteiro: boolean;
 }
 
+/**
+ * Espelha internal/lab.Template campo a campo — é a forma que o editor de
+ * cenários lê/escreve ao alternar para a visão de formulário. O YAML
+ * continua sendo a fonte da verdade; isto é só a representação intermediária
+ * usada pelos campos controlados do formulário.
+ */
+export interface TemplateDraft {
+  name: string;
+  description: string;
+  version?: number;
+  networks: NetworkSpecDraft[];
+  nodes: NodeSpecDraft[];
+  limits?: LimitsDraft;
+  ttl_hours?: number;
+}
+
+export interface NetworkSpecDraft {
+  name: string;
+  description?: string;
+  subnet?: string;
+  internal?: boolean;
+  shared?: boolean;
+}
+
+export interface HTTPExposeDraft {
+  port: number;
+  subdomain: string;
+}
+
+export interface LimitsDraft {
+  cpus?: string;
+  memory?: string;
+  pids?: number;
+}
+
+export interface NodeSpecDraft {
+  name: string;
+  image: string;
+  networks: string[];
+  capabilities?: string[];
+  env?: Record<string, string>;
+  command?: string[];
+  shell?: string;
+  egress?: boolean;
+  expose_http?: HTTPExposeDraft[];
+  limits?: LimitsDraft;
+}
+
+export type ScenarioState = "rascunho" | "publicado" | "arquivado";
+
+export interface ScenarioSummary {
+  id: string;
+  slug: string;
+  nome: string;
+  descricao: string;
+  autor_id: string;
+  estado: ScenarioState;
+  versao_atual: number;
+  criado_em: string;
+  atualizado_em: string;
+  /** Preenchido quando o cenário está publicado mas o catálogo não conseguiu carregá-lo. */
+  catalogo_erro?: string;
+}
+
+export interface ScenarioVersionSummary {
+  versao: number;
+  notas: string;
+  criado_por: string;
+  criado_em: string;
+}
+
+export interface ScenarioVersionFull extends ScenarioVersionSummary {
+  yaml: string;
+}
+
+export interface ScenarioDetail {
+  scenario: ScenarioSummary;
+  /** A última versão salva — não necessariamente a publicada. */
+  versao_editando: ScenarioVersionFull;
+}
+
 export interface Lab {
   id: string;
   slug: string;
   template: string;
   status: "provisioning" | "running" | "stopped" | "failed" | "destroying";
+  /** "test" é um lab provisionado pelo editor de cenários, a partir de um rascunho. */
+  kind: "lab" | "test";
   owner_id: string;
   owner_email?: string;
   ttl_hours: number;
@@ -243,6 +326,50 @@ export const api = {
     }),
 
   deleteSSHKey: (id: string) => request<void>(`/api/ssh-keys/${id}`, { method: "DELETE" }),
+
+  listScenarios: () => request<ScenarioSummary[]>("/api/scenarios"),
+
+  createScenario: (slug: string, nome: string, descricao: string, yaml: string, notas?: string) =>
+    request<ScenarioSummary>("/api/scenarios", {
+      method: "POST",
+      json: { slug, nome, descricao, yaml, notas: notas ?? "" },
+    }),
+
+  getScenario: (id: string) => request<ScenarioDetail>(`/api/scenarios/${id}`),
+
+  updateScenarioMeta: (id: string, fields: { nome?: string; descricao?: string }) =>
+    request<{ status: string }>(`/api/scenarios/${id}`, { method: "PATCH", json: fields }),
+
+  listScenarioVersions: (id: string) =>
+    request<ScenarioVersionSummary[]>(`/api/scenarios/${id}/versions`),
+
+  getScenarioVersion: (id: string, versao: number) =>
+    request<ScenarioVersionFull>(`/api/scenarios/${id}/versions/${versao}`),
+
+  saveScenarioVersion: (id: string, yaml: string, notas?: string) =>
+    request<ScenarioVersionFull>(`/api/scenarios/${id}/versions`, {
+      method: "POST",
+      json: { yaml, notas: notas ?? "" },
+    }),
+
+  /** Roda o parser real do backend — nunca reimplementar esta regra no cliente. */
+  validateScenario: (yaml: string) =>
+    request<Template>("/api/scenarios/validate", { method: "POST", json: { yaml } }),
+
+  publishScenario: (id: string, versao?: number) =>
+    request<{ status: string; versao: number }>(`/api/scenarios/${id}/publish`, {
+      method: "POST",
+      json: versao ? { versao } : {},
+    }),
+
+  archiveScenario: (id: string) =>
+    request<{ status: string }>(`/api/scenarios/${id}/archive`, { method: "POST" }),
+
+  testScenario: (id: string, versao?: number) =>
+    request<{ lab: string; kind: string }>(`/api/scenarios/${id}/test`, {
+      method: "POST",
+      json: versao ? { versao } : {},
+    }),
 };
 
 /**

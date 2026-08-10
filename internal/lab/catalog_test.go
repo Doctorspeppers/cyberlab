@@ -1,6 +1,7 @@
 package lab
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -40,7 +41,7 @@ func TestCatalogoCarregaRoteiro(t *testing.T) {
 		"cenario.roteiro.md": roteiro,
 	})
 
-	c, err := LoadCatalog(dir)
+	c, err := LoadCatalog(context.Background(), dir, nil)
 	if err != nil {
 		t.Fatalf("LoadCatalog falhou: %v", err)
 	}
@@ -59,7 +60,7 @@ func TestCatalogoCarregaRoteiro(t *testing.T) {
 func TestCatalogoSemRoteiro(t *testing.T) {
 	dir := escreverCatalogo(t, map[string]string{"cenario.yml": templateMinimo})
 
-	c, err := LoadCatalog(dir)
+	c, err := LoadCatalog(context.Background(), dir, nil)
 	if err != nil {
 		t.Fatalf("LoadCatalog falhou sem roteiro: %v", err)
 	}
@@ -82,7 +83,7 @@ func TestRoteiroNaoViraTemplate(t *testing.T) {
 		"cenario.roteiro.md": "# não sou YAML\n",
 	})
 
-	c, err := LoadCatalog(dir)
+	c, err := LoadCatalog(context.Background(), dir, nil)
 	if err != nil {
 		t.Fatalf("LoadCatalog falhou: %v", err)
 	}
@@ -94,7 +95,7 @@ func TestRoteiroNaoViraTemplate(t *testing.T) {
 // TestCatalogoRealTemAulaSegmentacao trava o cenário da aula: se alguém
 // renomear o template ou o roteiro, o teste acusa antes de a aula começar.
 func TestCatalogoRealTemAulaSegmentacao(t *testing.T) {
-	c, err := LoadCatalog("../../templates")
+	c, err := LoadCatalog(context.Background(), "../../templates", nil)
 	if err != nil {
 		t.Fatalf("carregar o catálogo do repositório: %v", err)
 	}

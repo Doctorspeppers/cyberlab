@@ -9,6 +9,8 @@ import { LabsPage } from "@/pages/Labs";
 import { LabDetailPage } from "@/pages/LabDetail";
 import { SettingsPage } from "@/pages/Settings";
 import { SessionsPage } from "@/pages/Sessions";
+import { ScenariosPage } from "@/pages/Scenarios";
+import { ScenarioEditorPage } from "@/pages/ScenarioEditor";
 
 const rootRoute = createRootRoute({ component: Outlet });
 
@@ -42,8 +44,27 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
+const scenariosRoute = createRoute({
+  getParentRoute: () => layoutRoute,
+  path: "/cenarios",
+  component: ScenariosPage,
+});
+
+const scenarioEditorRoute = createRoute({
+  getParentRoute: () => layoutRoute,
+  path: "/cenarios/$id",
+  component: ScenarioEditorPage,
+});
+
 const routeTree = rootRoute.addChildren([
-  layoutRoute.addChildren([labsRoute, labDetailRoute, sessionsRoute, settingsRoute]),
+  layoutRoute.addChildren([
+    labsRoute,
+    labDetailRoute,
+    sessionsRoute,
+    settingsRoute,
+    scenariosRoute,
+    scenarioEditorRoute,
+  ]),
 ]);
 
 export const router = createRouter({ routeTree });
