@@ -526,7 +526,7 @@
       <span class="badge">Docker Engine API</span>
       <span class="badge">Traefik</span>
       <span class="badge">Cloudflare DNS-01</span>
-      <span class="badge">SQLite</span>
+      <span class="badge">PostgreSQL</span>
     </div>
   </header>
 
@@ -640,7 +640,7 @@
           <tr><td class="key mono-cell">traefik</td><td>TLS wildcard; roteia <code>*.labs.dominio.com</code> para os serviços web dos labs e para o painel</td></tr>
           <tr><td class="key mono-cell">cyberlabd</td><td>Cérebro em Go: REST + WebSocket, orquestra o Docker, serve o frontend embutido</td></tr>
           <tr><td class="key mono-cell">cyberlab-ssh</td><td>Bastion SSH em Go, porta 2222</td></tr>
-          <tr><td class="key mono-cell">sqlite</td><td>Usuários, convites, labs e quotas, em volume nomeado</td></tr>
+          <tr><td class="key mono-cell">postgres</td><td>Usuários, convites, labs e quotas, em volume nomeado</td></tr>
         </tbody>
       </table>
     </div>
@@ -682,7 +682,7 @@ cyberlab.role=node|sidecar|egress</code></pre>
           WebSocket: a topologia é viva, sem polling.
         </p>
         <p class="card-sub">
-          Em paralelo, um loop a cada 30&nbsp;s compara Docker × SQLite e corrige divergências — container morto, rede
+          Em paralelo, um loop a cada 30&nbsp;s compara Docker × Postgres e corrige divergências — container morto, rede
           órfã.
         </p>
         <p class="card-sub">
@@ -873,7 +873,7 @@ cyberlab.role=node|sidecar|egress</code></pre>
 │   ├── expose/              <span class="cm"># sidecar socat, recreate, config do Traefik</span>
 │   ├── execstream/          <span class="cm"># exec compartilhado: web terminal + bastion</span>
 │   ├── auth/                <span class="cm"># contas, convites, sessões, chaves, RBAC, quotas</span>
-│   ├── store/               <span class="cm"># sqlite + migrations embutidas</span>
+│   ├── store/               <span class="cm"># postgres (jackc/pgx) + migrations embutidas</span>
 │   └── api/                 <span class="cm"># handlers REST + WebSocket</span>
 ├── templates/               <span class="cm"># catálogo YAML</span>
 ├── web/                     <span class="cm"># Vite + React</span>
@@ -884,7 +884,7 @@ cyberlab.role=node|sidecar|egress</code></pre>
         <h3 class="card-title">Go</h3>
         <p class="card-sub">
           <code>docker/docker/client</code> · <code>charmbracelet/wish</code> + <code>bubbletea</code> ·
-          <code>go-chi/chi/v5</code> · <code>coder/websocket</code> · <code>modernc.org/sqlite</code> (Go puro, sem
+          <code>go-chi/chi/v5</code> · <code>coder/websocket</code> · <code>jackc/pgx/v5</code> (driver puro em Go, sem
           cgo, binário estático) · <code>golang.org/x/crypto</code> (argon2id) · <code>gopkg.in/yaml.v3</code>
         </p>
       </article>
@@ -916,7 +916,7 @@ cyberlab.role=node|sidecar|egress</code></pre>
         <div class="pbody">
           <p class="ptitle">Fundação <span class="badge">v1</span></p>
           <p class="ptext">
-            <code>go.mod</code>, esqueleto de diretórios, compose de desenvolvimento, SQLite com migrations
+            <code>go.mod</code>, esqueleto de diretórios, compose de desenvolvimento, PostgreSQL com migrations
             embutidas, healthcheck. Inclui instalar Go e Node na máquina de desenvolvimento — hoje só há Python 3.12
             e Docker 29.1.3.
           </p>
@@ -1071,7 +1071,7 @@ cyberlab.role=node|sidecar|egress</code></pre>
       <li><code>no-new-privileges</code> e limites de CPU, memória e PIDs em todo container de lab.</li>
       <li><code>NET_ADMIN</code> e <code>NET_RAW</code> só nos nós que o template declara.</li>
       <li>Rate limiting e fail2ban no bastion.</li>
-      <li>Backup do volume SQLite e do <code>acme.json</code> do Traefik.</li>
+      <li>Backup do volume do Postgres e do <code>acme.json</code> do Traefik.</li>
       <li>Token Cloudflare com escopo mínimo: apenas <code>Zone:DNS:Edit</code> na zona usada.</li>
     </ul>
   </section>

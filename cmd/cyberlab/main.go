@@ -72,7 +72,7 @@ Manutenção:
   migrate-sqlite <arquivo.db>     traz contas e chaves do banco SQLite antigo
 
 Ambiente:
-  CYBERLAB_DB          banco SQLite        (padrão ./data/cyberlab.db)
+  CYBERLAB_DB          DSN do PostgreSQL   (ex. postgres://user:senha@host/db)
   CYBERLAB_TEMPLATES   catálogo            (padrão ./templates)
   CYBERLAB_PREFIX      prefixo dos objetos (padrão cl)
 `
