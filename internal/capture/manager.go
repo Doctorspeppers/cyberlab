@@ -25,9 +25,10 @@ import (
 	"github.com/Doctorspeppers/cyberlab/internal/store"
 )
 
-// tcpdumpImage é a imagem do sidecar de captura. Pequena e com um único
-// propósito — nunca é usada por um template, só criada sob demanda.
-const tcpdumpImage = "cyberlab/tcpdump:1"
+// defaultTCPDumpImage é o nome local, sem prefixo de registry — usado quando
+// nenhum registry está configurado (a imagem então precisa já existir no
+// host, buildada à mão).
+const defaultTCPDumpImage = "cyberlab/tcpdump:1"
 
 // capturePath é onde o pcap é gravado dentro do container de captura.
 const capturePath = "/capture/output.pcap"
@@ -42,6 +43,20 @@ type Manager struct {
 	Store  *store.Store
 	Prefix string
 	Log    *slog.Logger
+
+	// TCPDumpImage é a referência completa da imagem do sidecar de captura.
+	// Vazio usa defaultTCPDumpImage — funciona só no host que a buildou à
+	// mão. Com um registry configurado, deve apontar pra lá
+	// (CYBERLAB_REGISTRY_DOMAIN + "/cyberlab/tcpdump:1"), senão um host novo
+	// nunca consegue puxá-la, do mesmo jeito que as imagens de lab.
+	TCPDumpImage string
+}
+
+func (m *Manager) tcpdumpImage() string {
+	if m.TCPDumpImage != "" {
+		return m.TCPDumpImage
+	}
+	return defaultTCPDumpImage
 }
 
 // Request descreve uma captura a iniciar.
@@ -59,7 +74,8 @@ func (m *Manager) Create(ctx context.Context, req Request) (*store.Capture, erro
 		return nil, err
 	}
 
-	if err := m.Docker.EnsureImage(ctx, tcpdumpImage, nil); err != nil {
+	image := m.tcpdumpImage()
+	if err := m.Docker.EnsureImage(ctx, image, nil); err != nil {
 		return nil, err
 	}
 
@@ -74,7 +90,7 @@ func (m *Manager) Create(ctx context.Context, req Request) (*store.Capture, erro
 	labels[dockerx.LabelNode] = "" // não é nó do lab; fica fora da topologia
 
 	cfg := &container.Config{
-		Image:  tcpdumpImage,
+		Image:  image,
 		Labels: labels,
 		Cmd: []string{"sh", "-c",
 			// -y LINUX_SLL força o formato de captura "cooked" v1 em vez do

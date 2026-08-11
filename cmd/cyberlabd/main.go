@@ -157,6 +157,12 @@ func run(log *slog.Logger) error {
 	}
 
 	capturer := &capture.Manager{Docker: dc, Store: st, Prefix: cfg.LabPrefix, Log: log}
+	if cfg.RegistryDomain != "" {
+		// Sem isto, um host novo (sem a imagem já buildada à mão) nunca
+		// conseguiria puxar cyberlab/tcpdump:1 — mesma lógica das imagens
+		// de lab, que também apontam pro registry quando ele existe.
+		capturer.TCPDumpImage = cfg.RegistryDomain + "/cyberlab/tcpdump:1"
+	}
 
 	manager.AfterDestroy = exposer.CleanupLab
 
