@@ -175,3 +175,33 @@ func (s *Server) handleCaptureFlows(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, flows)
 }
+
+func (s *Server) handleCapturePackets(w http.ResponseWriter, r *http.Request) {
+	if s.Capture == nil {
+		writeError(w, http.StatusServiceUnavailable, "captura de tráfego indisponível")
+		return
+	}
+
+	l, ok := s.labFromPath(w, r)
+	if !ok {
+		return
+	}
+
+	id := pathParam(r, "id")
+	c, err := s.Store.GetCapture(r.Context(), id)
+	if err != nil || c.LabID != l.ID {
+		writeError(w, http.StatusNotFound, "captura não encontrada")
+		return
+	}
+
+	packets, truncated, err := s.Capture.Packets(r.Context(), id)
+	if err != nil {
+		s.Log.Error("ler pacotes da captura", "id", id, "error", err)
+		writeError(w, http.StatusInternalServerError, "erro ao interpretar a captura")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"packets":   packets,
+		"truncated": truncated,
+	})
+}

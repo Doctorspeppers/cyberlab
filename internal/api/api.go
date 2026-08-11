@@ -120,6 +120,7 @@ func (s *Server) Routes() http.Handler {
 				r.Post("/labs/{slug}/captures/{id}/stop", s.handleStopCapture)
 				r.Get("/labs/{slug}/captures/{id}/download", s.handleDownloadCapture)
 				r.Get("/labs/{slug}/captures/{id}/flows", s.handleCaptureFlows)
+				r.Get("/labs/{slug}/captures/{id}/packets", s.handleCapturePackets)
 
 				r.Group(func(r chi.Router) {
 					r.Use(s.requireInstructor)

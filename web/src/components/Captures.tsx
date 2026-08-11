@@ -1,16 +1,30 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Radio, Square, Waypoints } from "lucide-react";
-import { api, type Topology } from "@/lib/api";
+import { api, type Flow, type Topology } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, Badge, Label, Separator, Spinner } from "@/components/ui/primitives";
+
+type FlowKey = Pick<Flow, "src_ip" | "dst_ip" | "src_port" | "dst_port" | "protocol">;
+
+function sameFlow(a: FlowKey, b: FlowKey) {
+  return (
+    a.src_ip === b.src_ip &&
+    a.dst_ip === b.dst_ip &&
+    a.src_port === b.src_port &&
+    a.dst_port === b.dst_port &&
+    a.protocol === b.protocol
+  );
+}
 
 export function Captures({ slug, topology }: { slug: string; topology: Topology }) {
   const qc = useQueryClient();
   const [error, setError] = useState("");
   const [node, setNode] = useState(topology.nodes?.[0]?.name ?? "");
   const [flowsOf, setFlowsOf] = useState<string | null>(null);
+  const [selectedFlow, setSelectedFlow] = useState<Flow | null>(null);
+  const [selectedPacket, setSelectedPacket] = useState<number | null>(null);
 
   const list = useQuery({
     queryKey: ["captures", slug],
@@ -25,6 +39,18 @@ export function Captures({ slug, topology }: { slug: string; topology: Topology 
     queryFn: () => api.captureFlows(slug, flowsOf as string),
     enabled: flowsOf !== null,
   });
+
+  // Uma busca só por captura — clicar em fluxos diferentes da mesma captura
+  // reusa o mesmo resultado, só filtrando no cliente.
+  const packets = useQuery({
+    queryKey: ["capture-packets", slug, flowsOf],
+    queryFn: () => api.capturePackets(slug, flowsOf as string),
+    enabled: flowsOf !== null && selectedFlow !== null,
+  });
+
+  const matchingPackets =
+    packets.data?.packets.filter((p) => selectedFlow && sameFlow(selectedFlow, p)) ?? [];
+  const selectedPacketData = matchingPackets.find((p) => p.index === selectedPacket) ?? null;
 
   const start = useMutation({
     mutationFn: () => api.createCapture(slug, node),
@@ -41,6 +67,17 @@ export function Captures({ slug, topology }: { slug: string; topology: Topology 
     onError: (e) => setError(e instanceof Error ? e.message : "não foi possível parar a captura"),
   });
 
+  function toggleFlows(id: string) {
+    setFlowsOf(flowsOf === id ? null : id);
+    setSelectedFlow(null);
+    setSelectedPacket(null);
+  }
+
+  function toggleFlow(f: Flow) {
+    setSelectedFlow(selectedFlow && sameFlow(selectedFlow, f) ? null : f);
+    setSelectedPacket(null);
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -48,7 +85,8 @@ export function Captures({ slug, topology }: { slug: string; topology: Topology 
           <Radio className="size-4" /> Captura de tráfego
         </CardTitle>
         <CardDescription>
-          Captura o que um nó vê na rede — trava sozinha depois de 10 minutos.
+          Captura o que um nó vê na rede — trava sozinha depois de 10 minutos. Clique num fluxo
+          pra ver os pacotes, e num pacote pra ver o hexdump.
         </CardDescription>
       </CardHeader>
 
@@ -75,7 +113,7 @@ export function Captures({ slug, topology }: { slug: string; topology: Topology 
                   variant="ghost"
                   size="icon"
                   aria-label="ver fluxos"
-                  onClick={() => setFlowsOf(flowsOf === c.id ? null : c.id)}
+                  onClick={() => toggleFlows(c.id)}
                 >
                   <Waypoints />
                 </Button>
@@ -120,7 +158,13 @@ export function Captures({ slug, topology }: { slug: string; topology: Topology 
                     </thead>
                     <tbody>
                       {flows.data.map((f, idx) => (
-                        <tr key={idx} className="border-t border-border font-mono">
+                        <tr
+                          key={idx}
+                          className={`cursor-pointer border-t border-border font-mono hover:bg-muted/40 ${
+                            selectedFlow && sameFlow(selectedFlow, f) ? "bg-muted/60" : ""
+                          }`}
+                          onClick={() => toggleFlow(f)}
+                        >
                           <td className="p-2">
                             {f.src_ip}
                             {f.src_port ? `:${f.src_port}` : ""}
@@ -136,6 +180,47 @@ export function Captures({ slug, topology }: { slug: string; topology: Topology 
                       ))}
                     </tbody>
                   </table>
+                )}
+              </div>
+            )}
+
+            {flowsOf === c.id && selectedFlow && (
+              <div className="ml-4 flex flex-col gap-2 border-l-2 border-border pl-4">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Pacotes de {selectedFlow.src_ip}
+                  {selectedFlow.src_port ? `:${selectedFlow.src_port}` : ""} →{" "}
+                  {selectedFlow.dst_ip}
+                  {selectedFlow.dst_port ? `:${selectedFlow.dst_port}` : ""}
+                </p>
+
+                {packets.isLoading && <Spinner />}
+
+                {packets.data?.truncated && (
+                  <Alert variant="warning">
+                    A captura tem mais de 2000 pacotes — mostrando só os primeiros. Pode faltar
+                    pacote no fim da conversa.
+                  </Alert>
+                )}
+
+                <div className="flex flex-col gap-1">
+                  {matchingPackets.map((p) => (
+                    <button
+                      key={p.index}
+                      type="button"
+                      className={`rounded px-2 py-1 text-left font-mono text-xs hover:bg-muted/40 ${
+                        selectedPacket === p.index ? "bg-muted/60" : ""
+                      }`}
+                      onClick={() => setSelectedPacket(selectedPacket === p.index ? null : p.index)}
+                    >
+                      #{p.index} · {p.length}B · {new Date(p.timestamp).toLocaleTimeString()}
+                    </button>
+                  ))}
+                </div>
+
+                {selectedPacketData && (
+                  <pre className="overflow-x-auto rounded-md border border-border bg-muted/60 p-3 font-mono text-xs leading-relaxed">
+                    {selectedPacketData.hex}
+                  </pre>
                 )}
               </div>
             )}

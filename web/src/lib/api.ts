@@ -167,6 +167,18 @@ export interface Flow {
   bytes: number;
 }
 
+export interface Packet {
+  index: number;
+  timestamp: string;
+  src_ip: string;
+  dst_ip: string;
+  src_port?: number;
+  dst_port?: number;
+  protocol: string;
+  length: number;
+  hex: string;
+}
+
 export interface Exposure {
   id: string;
   node: string;
@@ -332,6 +344,11 @@ export const api = {
 
   captureFlows: (slug: string, id: string) =>
     request<Flow[]>(`/api/labs/${slug}/captures/${id}/flows`),
+
+  capturePackets: (slug: string, id: string) =>
+    request<{ packets: Packet[]; truncated: boolean }>(
+      `/api/labs/${slug}/captures/${id}/packets`,
+    ),
 
   /** Não passa por request<T>: é um link de download direto, não uma chamada JSON. */
   captureDownloadUrl: (slug: string, id: string) => `/api/labs/${slug}/captures/${id}/download`,
