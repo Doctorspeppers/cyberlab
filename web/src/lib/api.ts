@@ -177,6 +177,8 @@ export interface Packet {
   protocol: string;
   length: number;
   hex: string;
+  /** Campos de cada camada decodificada (link, IP, TCP/UDP/ICMP). */
+  details: string;
 }
 
 export interface Exposure {

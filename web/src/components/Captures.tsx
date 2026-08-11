@@ -218,9 +218,20 @@ export function Captures({ slug, topology }: { slug: string; topology: Topology 
                 </div>
 
                 {selectedPacketData && (
-                  <pre className="overflow-x-auto rounded-md border border-border bg-muted/60 p-3 font-mono text-xs leading-relaxed">
-                    {selectedPacketData.hex}
-                  </pre>
+                  <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-1">
+                      <Label className="text-xs text-muted-foreground">Camadas decodificadas</Label>
+                      <pre className="overflow-x-auto rounded-md border border-border bg-muted/60 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
+                        {selectedPacketData.details}
+                      </pre>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Label className="text-xs text-muted-foreground">Hexdump</Label>
+                      <pre className="overflow-x-auto rounded-md border border-border bg-muted/60 p-3 font-mono text-xs leading-relaxed">
+                        {selectedPacketData.hex}
+                      </pre>
+                    </div>
+                  </div>
                 )}
               </div>
             )}
