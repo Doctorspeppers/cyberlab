@@ -108,8 +108,8 @@ func (m *Manager) Flows(ctx context.Context, id string) ([]Flow, error) {
 	return parseFlows(rc)
 }
 
-// Packet é um pacote individual, com hexdump — o detalhe por trás de um
-// fluxo agregado.
+// Packet é um pacote individual, com hexdump e o detalhe de cada camada
+// decodificada — o detalhe por trás de um fluxo agregado.
 type Packet struct {
 	Index     int    `json:"index"`
 	Timestamp string `json:"timestamp"`
@@ -120,6 +120,10 @@ type Packet struct {
 	Protocol  string `json:"protocol"`
 	Length    int    `json:"length"`
 	Hex       string `json:"hex"`
+	// Details lista os campos de cada camada decodificada (link, IP,
+	// TCP/UDP/ICMP) — o gopacket já faz essa decodificação pra classificar o
+	// pacote; isto só expõe o que já estava calculado, sem re-parsear nada.
+	Details string `json:"details"`
 }
 
 // maxPacketsReturned é o teto de pacotes devolvidos por captura. Uma
@@ -202,6 +206,7 @@ func parsePackets(r io.Reader) (packets []Packet, truncated bool, err error) {
 			Protocol:  proto,
 			Length:    len(data),
 			Hex:       hexdump(data),
+			Details:   pkt.String(),
 		})
 	}
 	return packets, truncated, nil
