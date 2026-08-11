@@ -1,8 +1,10 @@
 package dockerx
 
 import (
+	"archive/tar"
 	"context"
 	"fmt"
+	"io"
 
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/network"
@@ -94,6 +96,15 @@ func (c *Client) StartContainer(ctx context.Context, id string) error {
 	return nil
 }
 
+// StopContainer para um container, com um prazo curto antes de matá-lo.
+func (c *Client) StopContainer(ctx context.Context, id string) error {
+	timeout := 10 // segundos
+	if err := c.API.ContainerStop(ctx, id, container.StopOptions{Timeout: &timeout}); err != nil {
+		return fmt.Errorf("parar container %s: %w", id, err)
+	}
+	return nil
+}
+
 // RemoveContainer remove um container à força, junto com seus volumes
 // anônimos. Ausência não é erro.
 func (c *Client) RemoveContainer(ctx context.Context, id string) error {
@@ -130,6 +141,43 @@ func (c *Client) ListManagedContainers(ctx context.Context) ([]container.Summary
 		return nil, fmt.Errorf("listar containers gerenciados: %w", err)
 	}
 	return cs, nil
+}
+
+// tarFileReader devolve o conteúdo de um único arquivo dentro do tar que
+// CopyFromContainer produz, sem bufferizar o arquivo inteiro em memória.
+type tarFileReader struct {
+	tr  *tar.Reader
+	src io.Closer
+}
+
+func (t *tarFileReader) Read(p []byte) (int, error) { return t.tr.Read(p) }
+func (t *tarFileReader) Close() error               { return t.src.Close() }
+
+// CopyFromContainer extrai um único arquivo do filesystem de um container —
+// funciona mesmo com o container parado. É assim que o download de uma
+// captura de tráfego (fase 7) acontece sem precisar de volume: o próprio
+// container de captura, parado, é o armazenamento até o lab ser destruído.
+func (c *Client) CopyFromContainer(ctx context.Context, id, path string) (io.ReadCloser, error) {
+	rc, _, err := c.API.CopyFromContainer(ctx, id, path)
+	if err != nil {
+		return nil, fmt.Errorf("copiar %s do container %s: %w", path, id, err)
+	}
+
+	tr := tar.NewReader(rc)
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			rc.Close()
+			return nil, fmt.Errorf("arquivo %s não encontrado no container %s", path, id)
+		}
+		if err != nil {
+			rc.Close()
+			return nil, fmt.Errorf("ler cópia de %s do container %s: %w", path, id, err)
+		}
+		if hdr.Typeflag == tar.TypeReg {
+			return &tarFileReader{tr: tr, src: rc}, nil
+		}
+	}
 }
 
 // InspectContainer devolve o estado completo de um container.

@@ -6,6 +6,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/docker/docker/api/types/container"
+
 	"github.com/Doctorspeppers/cyberlab/internal/dockerx"
 	"github.com/Doctorspeppers/cyberlab/internal/store"
 )
@@ -174,14 +176,25 @@ func (r *Reconciler) syncLabStatus(ctx context.Context, labID string) error {
 		return err
 	}
 
-	// Sem container nenhum, o lab sumiu do Docker — encerra o registro em vez
-	// de deixá-lo eternamente "running" no painel.
-	if len(containers) == 0 {
+	// Só os nós do template contam pro estado do lab. Sidecars (proxy de
+	// exposição, captura de tráfego) têm ciclo de vida próprio — uma captura
+	// que termina normalmente (ou um proxy removido) não pode fazer o lab
+	// inteiro aparecer como "failed" pro aluno.
+	nodes := make([]container.Summary, 0, len(containers))
+	for _, c := range containers {
+		if c.Labels[dockerx.LabelRole] == dockerx.RoleNode {
+			nodes = append(nodes, c)
+		}
+	}
+
+	// Sem nó nenhum, o lab sumiu do Docker — encerra o registro em vez de
+	// deixá-lo eternamente "running" no painel.
+	if len(nodes) == 0 {
 		return r.Store.MarkDestroyed(ctx, labID)
 	}
 
 	running := 0
-	for _, c := range containers {
+	for _, c := range nodes {
 		if c.State == "running" {
 			running++
 		}
@@ -189,7 +202,7 @@ func (r *Reconciler) syncLabStatus(ctx context.Context, labID string) error {
 
 	status := store.LabStopped
 	switch {
-	case running == len(containers):
+	case running == len(nodes):
 		status = store.LabRunning
 	case running > 0:
 		// Parte no ar, parte caída: não é "running", e chamar de "stopped"

@@ -149,6 +149,24 @@ export interface Topology {
 
 export type ExposeMode = "http" | "sidecar" | "native";
 
+export interface Capture {
+  id: string;
+  node: string;
+  running: boolean;
+  started_at: string;
+  stopped_at?: string;
+}
+
+export interface Flow {
+  src_ip: string;
+  dst_ip: string;
+  src_port?: number;
+  dst_port?: number;
+  protocol: string;
+  packets: number;
+  bytes: number;
+}
+
 export interface Exposure {
   id: string;
   node: string;
@@ -303,6 +321,20 @@ export const api = {
 
   deleteExposure: (slug: string, id: string) =>
     request<void>(`/api/labs/${slug}/exposures/${id}`, { method: "DELETE" }),
+
+  listCaptures: (slug: string) => request<Capture[]>(`/api/labs/${slug}/captures`),
+
+  createCapture: (slug: string, node: string) =>
+    request<Capture>(`/api/labs/${slug}/captures`, { method: "POST", json: { node } }),
+
+  stopCapture: (slug: string, id: string) =>
+    request<{ status: string }>(`/api/labs/${slug}/captures/${id}/stop`, { method: "POST" }),
+
+  captureFlows: (slug: string, id: string) =>
+    request<Flow[]>(`/api/labs/${slug}/captures/${id}/flows`),
+
+  /** Não passa por request<T>: é um link de download direto, não uma chamada JSON. */
+  captureDownloadUrl: (slug: string, id: string) => `/api/labs/${slug}/captures/${id}/download`,
 
   shareTerminal: (slug: string, node: string) =>
     request<SharedSession>(`/api/labs/${slug}/nodes/${node}/share`, { method: "POST" }),
