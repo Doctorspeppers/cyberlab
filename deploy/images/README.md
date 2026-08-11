@@ -5,6 +5,7 @@
 | `cyberlab/atacante:1` | `kalilinux/kali-rolling` | 5,14 GB | Exercícios de ataque |
 | `cyberlab/dev:1` | `ubuntu:24.04` | 1,83 GB | Aula de desenvolvimento |
 | `cyberlab/aula-portas:1` | `ubuntu:24.04` | 448 MB | Aula sobre portas e conexões TCP |
+| `cyberlab/tcpdump:1` | `alpine:3.22` | ~10 MB | Sidecar efêmero de captura de tráfego (fase 7) — nunca provisionado por um template, só criado sob demanda por `internal/capture` |
 
 Construídas com `deploy/images/build.sh`, que builda, tagueia local **e**
 para o registry privado (`registry.labs.pepper.dev.br`, fase 13), e dá push.

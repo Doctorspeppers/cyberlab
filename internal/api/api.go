@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/Doctorspeppers/cyberlab/internal/capture"
 	"github.com/Doctorspeppers/cyberlab/internal/dockerx"
 	"github.com/Doctorspeppers/cyberlab/internal/execstream"
 	"github.com/Doctorspeppers/cyberlab/internal/expose"
@@ -32,6 +33,7 @@ type Server struct {
 	Coop       *execstream.Registry
 	Expose     *expose.Manager
 	Objects    *objects.Client
+	Capture    *capture.Manager
 	Log        *slog.Logger
 
 	// Version é a versão do binário, reportada pelo /healthz.
@@ -112,6 +114,12 @@ func (s *Server) Routes() http.Handler {
 				r.Get("/labs/{slug}/exposures", s.handleListExposures)
 				r.Post("/labs/{slug}/exposures", s.handleCreateExposure)
 				r.Delete("/labs/{slug}/exposures/{id}", s.handleDeleteExposure)
+
+				r.Get("/labs/{slug}/captures", s.handleListCaptures)
+				r.Post("/labs/{slug}/captures", s.handleCreateCapture)
+				r.Post("/labs/{slug}/captures/{id}/stop", s.handleStopCapture)
+				r.Get("/labs/{slug}/captures/{id}/download", s.handleDownloadCapture)
+				r.Get("/labs/{slug}/captures/{id}/flows", s.handleCaptureFlows)
 
 				r.Group(func(r chi.Router) {
 					r.Use(s.requireInstructor)

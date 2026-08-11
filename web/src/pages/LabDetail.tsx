@@ -16,6 +16,7 @@ import { TopologyGraph } from "@/components/Topology";
 import { ContainerTerminal } from "@/components/Terminal";
 import { CoopTerminal } from "@/components/CoopTerminal";
 import { Exposures } from "@/components/Exposures";
+import { Captures } from "@/components/Captures";
 import { Roteiro } from "@/components/Roteiro";
 import { Button } from "@/components/ui/button";
 import {
@@ -207,6 +208,8 @@ export function LabDetailPage() {
       )}
 
       <Exposures slug={slug} topology={top} />
+
+      <Captures slug={slug} topology={top} />
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card>

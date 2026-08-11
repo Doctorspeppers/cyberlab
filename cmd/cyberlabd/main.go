@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Doctorspeppers/cyberlab/internal/api"
+	"github.com/Doctorspeppers/cyberlab/internal/capture"
 	"github.com/Doctorspeppers/cyberlab/internal/config"
 	"github.com/Doctorspeppers/cyberlab/internal/dockerx"
 	"github.com/Doctorspeppers/cyberlab/internal/execstream"
@@ -155,6 +156,8 @@ func run(log *slog.Logger) error {
 		log.Info("MinIO não configurado: /api/uploads fica desligada")
 	}
 
+	capturer := &capture.Manager{Docker: dc, Store: st, Prefix: cfg.LabPrefix, Log: log}
+
 	manager.AfterDestroy = exposer.CleanupLab
 
 	// Regenera o roteamento a partir do que sobreviveu ao restart; sem isso,
@@ -172,6 +175,7 @@ func run(log *slog.Logger) error {
 		Coop:           coop,
 		Expose:         exposer,
 		Objects:        objClient,
+		Capture:        capturer,
 		Log:            log,
 		Version:        version,
 		BaseURL:        cfg.BaseURL,
