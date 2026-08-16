@@ -39,7 +39,16 @@ RUN apk add --no-cache ca-certificates tzdata curl \
 COPY --from=build /out/cyberlabd     /usr/local/bin/cyberlabd
 COPY --from=build /out/cyberlab      /usr/local/bin/cyberlab
 COPY --from=build /out/cyberlab-ssh  /usr/local/bin/cyberlab-ssh
-COPY templates/ /templates/
+# --chown é necessário: os arquivos em templates/ no repo têm permissão de
+# grupo restrita (só deploy:cyberlab no host, 660/770 — parte do isolamento
+# por projeto do host de produção), então uma COPY sem --chown os traz para
+# a imagem como root:root com o mesmo modo, ilegível pelo usuário `cyberlab`
+# (uid 10001, sem grupo em comum) que roda o processo — LoadCatalog falha
+# com "nenhum template encontrado" (confirmado empiricamente 2026-08-15: só
+# aparece num rebuild feito depois que a permissão do host foi apertada; a
+# imagem já rodando antes disso tinha sua própria cópia, feita quando os
+# arquivos ainda eram legíveis, e não sentia o problema).
+COPY --chown=cyberlab:cyberlab templates/ /templates/
 
 # O processo não precisa de root: o acesso ao Docker vem do socket montado,
 # cujo grupo é ajustado pelo compose.

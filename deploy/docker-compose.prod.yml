@@ -3,6 +3,11 @@
 #   docker compose -f deploy/docker-compose.prod.yml up -d --build
 #
 # Exige um .env preenchido — veja .env.example e deploy/DEPLOY.md.
+#
+# O serviço `traefik` foi extraído pra /srv/projects/infra em 2026-08-12 —
+# ele roteia todos os projetos do host, não só o cyberlab, então não devia
+# morar aqui. O volume `traefik-dynamic` continua sendo escrito pelo
+# cyberlabd, só que agora é externo (dono é o projeto infra).
 
 name: cyberlab
 
@@ -35,56 +40,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-
-  traefik:
-    image: traefik:v3.6
-    container_name: traefik
-    restart: unless-stopped
-
-    # Sem o socket do Docker, de propósito: ele equivale a root no host. As
-    # rotas chegam pelo arquivo que o cyberlabd escreve no volume abaixo.
-    command:
-      - --configFile=/etc/traefik/traefik.yml
-      # O Traefik NÃO interpola variáveis de ambiente no arquivo estático —
-      # um ${VAR} ali chega literal ao Let's Encrypt e a emissão falha. Flags
-      # de linha de comando, ao contrário, o Compose interpola normalmente.
-      - --certificatesresolvers.cloudflare.acme.email=${ACME_EMAIL}
-
-    environment:
-      CF_DNS_API_TOKEN: ${CLOUDFLARE_DNS_API_TOKEN:?defina CLOUDFLARE_DNS_API_TOKEN no .env}
-      ACME_EMAIL: ${ACME_EMAIL:?defina ACME_EMAIL no .env}
-
-    ports:
-      - "80:80"
-      - "443:443"
-
-    volumes:
-      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
-      - traefik-dynamic:/etc/traefik/dynamic:ro
-      - traefik-acme:/acme
-
-    # Precisa estar na mesma rede de cada alvo que roteia pra alcançá-lo
-    # pelo nome — "edge" pro cyberlabd (painel), e uma rede de borda
-    # dedicada por projeto do host (cada uma criada pelo compose daquele
-    # projeto, nunca compartilhada entre eles — ver migração de rede
-    # 2026-08-10). Sem declarar a rede certa aqui, o Traefik não alcança o
-    # alvo e o resultado é 502 — a rota existe mas não chega a lugar nenhum.
-    networks:
-      - edge
-      - codebench-edge
-      - araquadrilha-edge
-      - pepper-site-edge
-
-    security_opt:
-      - no-new-privileges:true
-
-    # Exige ping habilitado no traefik.yml; sem isso o container fica
-    # unhealthy para sempre.
-    healthcheck:
-      test: ["CMD", "traefik", "healthcheck", "--ping"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
 
   cyberlabd:
     build:
@@ -153,8 +108,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      traefik:
-        condition: service_started
       minio:
         condition: service_healthy
 
@@ -308,21 +261,14 @@ networks:
   internal:
     name: cyberlab-internal
     external: true
-  # Redes de borda dos outros projetos do host — o Traefik entra em cada
-  # uma pra rotear por nome de container, mas cada projeto só compartilha
-  # rede com o Traefik, nunca entre si. Criadas pelos próprios compose
-  # files de cada projeto (não pelo cyberlab), por isso external: true.
-  codebench-edge:
-    external: true
-  araquadrilha-edge:
-    external: true
-  pepper-site-edge:
-    external: true
 
 volumes:
   postgres-data:
   cyberlab-data:
-  traefik-acme:
-  # Compartilhado entre cyberlabd (escreve) e traefik (lê).
-  traefik-dynamic:
   minio-data:
+  # Compartilhado entre cyberlabd (escreve) e o Traefik do projeto infra
+  # (lê) — dono real é o projeto infra desde a extração de 2026-08-12
+  # (ver /srv/projects/infra/docker-compose.yml).
+  traefik-dynamic:
+    external: true
+    name: infra_traefik-dynamic
