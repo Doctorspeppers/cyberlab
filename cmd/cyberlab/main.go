@@ -199,8 +199,12 @@ func open(ctx context.Context, withDocker bool) (*app, error) {
 			CertResolver:      cfg.TraefikCertResolver,
 			DynamicConfigPath: cfg.TraefikDynamicPath,
 			TraefikContainer:  cfg.TraefikContainer,
+			PanelService:      cfg.PanelService,
+			ForceHTTP1:        cfg.ForceHTTP1,
 			PortMin:           cfg.PortMin,
 			PortMax:           cfg.PortMax,
+			RegistryDomain:    cfg.RegistryDomain,
+			RegistryService:   cfg.RegistryService,
 		}
 		a.manager.AfterDestroy = a.exposer.CleanupLab
 	}
