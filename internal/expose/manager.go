@@ -21,6 +21,17 @@ var ErrNoPortAvailable = errors.New("não há porta de host livre na faixa confi
 var subdomainRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`)
 
 // Manager publica e despublica serviços de um lab.
+//
+// writeTraefikConfig (traefik.go) REGENERA o arquivo de configuração
+// dinâmica inteiro a cada chamada — inclusive as rotas estáticas do painel e
+// do registry, que só entram se Domain/PanelService/RegistryDomain/
+// RegistryService estiverem preenchidos NESTA instância. Qualquer código que
+// monte um Manager próprio (uma CLI, um script de manutenção, um teste) e
+// deixe algum desses campos vazio, ao chamar Create/Remove/Sync, sobrescreve
+// o arquivo compartilhado e **derruba o painel e o registry para todo
+// mundo** — não é um efeito colateral raro, já aconteceu (a CLI `cyberlab
+// expose add` ficou meses sem esses campos). Se for construir um Manager
+// fora de cmd/cyberlabd/main.go, copie os mesmos campos de lá, sem exceção.
 type Manager struct {
 	Docker *dockerx.Client
 	Store  *store.Store

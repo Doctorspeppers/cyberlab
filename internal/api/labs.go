@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Doctorspeppers/cyberlab/internal/expose"
 	"github.com/Doctorspeppers/cyberlab/internal/lab"
 	"github.com/Doctorspeppers/cyberlab/internal/store"
 )
@@ -184,6 +185,33 @@ func (s *Server) handleCreateLab(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.Log.Info("lab criado", "slug", prov.Slug, "template", req.Template, "por", user.Email)
+
+	// Publica automaticamente o que o template declara em expose_http — sem
+	// isso, um cenário como o web-owasp sobe, mas dvwa/juice só ficam
+	// alcançáveis de dentro do lab, nunca pelo subdomínio que o roteiro
+	// manda o aluno abrir no navegador. Melhor esforço: uma exposição que
+	// falhe não deve derrubar o lab que já foi criado com sucesso.
+	if s.Expose != nil {
+		if tmpl, err := s.Manager.Catalog.Get(req.Template); err == nil {
+			for _, node := range tmpl.Nodes {
+				for _, e := range node.ExposeHTTP {
+					if _, err := s.Expose.Create(r.Context(), expose.Request{
+						LabID:     prov.LabID,
+						Slug:      prov.Slug,
+						Node:      node.Name,
+						Port:      e.Port,
+						Mode:      store.ExposeHTTP,
+						Subdomain: e.Subdomain,
+						UserID:    ownerID,
+					}); err != nil {
+						s.Log.Error("publicar exposição declarada pelo template",
+							"lab", prov.Slug, "node", node.Name, "subdomain", e.Subdomain, "error", err)
+					}
+				}
+			}
+		}
+	}
+
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"id":       prov.LabID,
 		"slug":     prov.Slug,
