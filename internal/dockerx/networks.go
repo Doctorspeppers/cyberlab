@@ -109,6 +109,19 @@ func (c *Client) ListLabNetworks(ctx context.Context, labID string) ([]network.S
 	return nets, nil
 }
 
+// ListManagedNetworks devolve toda rede que carrega o rótulo do CyberLab, de
+// qualquer lab — ao contrário de ListLabNetworks, não filtra por um labID
+// específico. Usada pela varredura de redes órfãs do reaper, que precisa
+// examinar o rótulo de cada rede individualmente (não um labID já conhecido)
+// pra decidir se ainda tem lab vivo por trás dela.
+func (c *Client) ListManagedNetworks(ctx context.Context) ([]network.Summary, error) {
+	nets, err := c.API.NetworkList(ctx, network.ListOptions{Filters: ManagedFilter()})
+	if err != nil {
+		return nil, fmt.Errorf("listar redes gerenciadas: %w", err)
+	}
+	return nets, nil
+}
+
 // InspectNetwork devolve os detalhes de uma rede, incluindo os containers
 // conectados — é a fonte da topologia mostrada no painel.
 func (c *Client) InspectNetwork(ctx context.Context, id string) (network.Inspect, error) {
