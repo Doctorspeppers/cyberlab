@@ -352,6 +352,21 @@ func (p *Provisioner) Destroy(ctx context.Context, labID string) error {
 		errs = append(errs, err)
 	}
 	for _, n := range networks {
+		// A rede de borda (role "edge") tem o Traefik conectado a ela — quem
+		// fez isso foi o expose.Manager, não o provisionador, então cabe
+		// aqui desfazer antes de tentar remover. Sem isso, RemoveNetwork
+		// falha com "has active endpoints", o erro sobe até Manager.Destroy
+		// e AfterDestroy (que apagaria as exposições e liberaria o
+		// subdomínio) nunca chega a rodar — a rede fica pra trás pra sempre,
+		// consumindo pool de endereço do Docker, e o subdomínio fica preso
+		// no banco, barrando o próximo lab que tentar usar o mesmo nome.
+		if detail, err := p.Docker.InspectNetwork(ctx, n.ID); err == nil {
+			for containerID := range detail.Containers {
+				if disErr := p.Docker.DisconnectNetwork(ctx, n.ID, containerID); disErr != nil {
+					errs = append(errs, fmt.Errorf("desconectar %s da rede %s: %w", containerID, n.Name, disErr))
+				}
+			}
+		}
 		if err := p.Docker.RemoveNetwork(ctx, n.ID); err != nil {
 			errs = append(errs, err)
 		}
