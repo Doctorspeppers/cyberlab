@@ -1,0 +1,49 @@
+name: atacante
+description: Estação de ataque avulsa — Kali com internet, para atacar qualquer alvo exposto por outro lab, como o web-ctf do instrutor
+version: 1
+
+# Nasceu da AULA CTF (`web-ctf`): lá o instrutor sobe UMA instância
+# compartilhada por toda a turma (Juice Shop + CTFd), e cada aluno precisa da
+# própria caixa de ferramentas para atacá-la pelos endereços públicos
+# (juice-<slug>, ctf-<slug>) — sem precisar da própria cópia do alvo. Este
+# template é só isso: a mesma imagem `atacante` que já aparece dentro de
+# `pivoting-basico` e `web-owasp`, mas avulsa, para o aluno subir sozinho e
+# atacar o que quer que esteja exposto em outro lab (não só o `web-ctf` — vale
+# para qualquer alvo público de qualquer aula).
+#
+# Não compartilha rede com o alvo: não precisa. O ataque acontece pelos
+# endereços HTTP expostos publicamente (subdomínio), não por conectividade
+# direta entre containers de labs diferentes — cada lab continua isolado do
+# resto, e é a internet (via `egress: true`) que fecha o caminho até o alvo.
+
+networks:
+  - name: lab
+    description: >-
+      Rede própria, sem nenhum outro node dentro — existe só porque todo lab
+      desta plataforma precisa de uma. O que importa aqui é a saída para a
+      internet do node abaixo, não esta rede.
+    subnet: 10.60.1.0/24
+    internal: true
+
+nodes:
+  - name: atacante
+    image: registry.labs.pepper.dev.br/cyberlab/atacante:1
+    networks: [lab]
+    capabilities: [NET_RAW]
+    # Sem isso o aluno não alcança nem o alvo (um subdomínio público de outro
+    # lab) nem o próprio apt/pip, se precisar instalar algo a mais durante a
+    # aula.
+    egress: true
+    shell: /bin/bash
+    limits:
+      cpus: "1.0"
+      memory: 2g
+
+limits:
+  cpus: "1.0"
+  memory: 2g
+  pids: 512
+
+# Mais que as 3h de uma aula de CTF, para sobrar folga sem precisar resubir
+# no meio da competição.
+ttl_hours: 8

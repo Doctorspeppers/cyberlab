@@ -19,15 +19,25 @@ calma depois da adrenalina da competição.
 **A diferença estrutural de hoje, que muda como o lab é preparado:** todo
 lab anterior desta plataforma seguia "cada aluno sobe a própria cópia do
 cenário". Hoje não — **o instrutor sobe UMA ÚNICA instância de `web-ctf`, e
-a turma inteira entra pelos mesmos dois endereços.** Ninguém mais precisa
-subir nada no painel para competir. Ver `web-ctf.yml` para o porquê disso
-ser suficiente (a competição inteira acontece pelo navegador, contra
-endereços HTTP públicos).
+a turma inteira entra pelos mesmos dois endereços.** Ver `web-ctf.yml` para
+o porquê disso ser suficiente (a competição acontece contra endereços HTTP
+públicos, não por conectividade direta entre labs). Quem quiser terminal
+com ferramentas de linha de comando (`sqlmap`, `hydra`, `hashcat`) — não é
+obrigatório, a maioria dos desafios não precisa — sobe pelo próprio painel
+o template avulso **`atacante`**, feito exatamente para isso: um Kali sem
+alvo dentro, com saída para a internet, para atacar o `web-ctf` (ou
+qualquer outro alvo exposto) pelo endereço público.
 
 ---
 
 > **Antes de começar (procedimento único, feito uma vez pelo instrutor —
 > reserve uns 20 minutos, de preferência no dia anterior):**
+>
+> **0. Puxe a imagem do `atacante` no host, uma vez, antes de qualquer
+> aluno tentar** (`docker pull registry.labs.pepper.dev.br/cyberlab/atacante:1`
+> na VPS): ela tem ~1,4GB, e o primeiro pull automático (pelo painel) só
+> corre risco se todo mundo tentar ao mesmo tempo e o registry engasgar —
+> pré-puxar uma vez evita a torcida coletiva no início da aula.
 >
 > **1. Suba o lab `web-ctf` no painel** e confirme os dois subdomínios
 > (`juice-<slug>` e `ctf-<slug>`) respondendo no navegador.
@@ -159,6 +169,13 @@ crie a própria conta (usuário e senha à escolha, sem convite necessário —
 modo **Users**). Confirme que todos conseguem ver a lista de 14 desafios em
 `/challenges` antes de liberar o início.
 
+Quem quiser usar `hashcat`, `hydra` ou `sqlmap` durante a competição precisa
+subir, pelo painel, o **próprio** lab **`atacante`** — é o mesmo Kali de
+sempre, avulso, sem alvo dentro; a internet dele é o caminho até os
+endereços de hoje. Sem esse lab pessoal, dá pra fazer a aula inteira só no
+navegador (a maioria dos catorze desafios não exige terminal nenhum) — avise
+que é opcional, não um pré-requisito.
+
 ---
 
 ## 0:20 – 1:10 · CTF livre — aquecimento e nível principal
@@ -182,7 +199,7 @@ antes da dica gratuita do próprio CTFd ser tentada.
 |---|---|---|
 | Login Admin | Injection | O mesmo bypass de login por SQL Injection da AULA OWASP (`' or 1=1--` e variações), agora contra o formulário do Juice Shop. |
 | Password Hash Leak | Sensitive Data Exposure | Com o DevTools aberto na aba Network, achar o endpoint de API que devolve informação do usuário logado — e reparar que ele devolve mais do que devia. |
-| Password Strength | Broken Authentication | Logar como admin **sem** SQL Injection: ou adivinhar a senha, ou usar o hash achado no desafio anterior com `hashcat` (na `estacao`, wordlist `rockyou.txt` já descompactada) — dois caminhos, mesmo destino. |
+| Password Strength | Broken Authentication | Logar como admin **sem** SQL Injection: ou adivinhar a senha, ou usar o hash achado no desafio anterior com `hashcat` (no lab pessoal `atacante`, wordlist `rockyou.txt` já descompactada) — dois caminhos, mesmo destino. |
 | Admin Section | Broken Access Control | Achar a área administrativa sem link visível — literalmente o `/#/administration` que a AULA OWASP já mostrou, revisitado sem a resposta na tela. |
 | Five-Star Feedback | Broken Access Control | Depois de entrar na seção administrativa: apagar todas as avaliações de 5 estrelas por lá. |
 | View Basket | Broken Access Control | Um IDOR de verdade: pela aba Network do navegador, achar a chamada que busca o carrinho e trocar o ID por um que não é o seu — a variação de IDOR que a AULA OWASP só citou "se sobrasse tempo". |
@@ -267,16 +284,24 @@ turma se saiu hoje.
 |---|---|---|---|
 | Juice Shop | `juice-<slug>.labs.dominio.com` | sem conta inicial | compartilhado por toda a turma — um estado só |
 | CTFd | `ctf-<slug>.labs.dominio.com` | registro livre (`/register`), modo Users | cada aluno cria a própria conta no início da aula |
+| Lab `atacante` (opcional) | — | template avulso, um por aluno | sobe pelo painel; dá terminal com `sqlmap`, `hydra`, `hashcat`, `rockyou.txt` |
 
-### Comandos de bolso (na `estacao`)
+### Comandos de bolso (no lab pessoal `atacante`)
+
+Do lab `atacante` de cada aluno até o Juice Shop compartilhado só existe o
+caminho público — o hostname interno `juice` não existe fora do lab do
+instrutor, então todo comando mira o subdomínio exposto, não uma porta
+interna:
 
 ```bash
 # quebrar o hash vazado em Password Hash Leak
 hashcat -m 0 -a 0 hash.txt /usr/share/wordlists/rockyou.txt
 
 # força bruta alternativa contra o login, se a turma preferir esse caminho
+# (troque <slug> pelo slug do lab web-ctf do instrutor, não o do próprio atacante)
 hydra -l admin@juice-sh.op -P /usr/share/wordlists/rockyou.txt \
-  juice http-post-form "/rest/user/login:email=^USER^&password=^PASS^:Invalid email or password"
+  juice-<slug>.labs.dominio.com https-post-form \
+  "/rest/user/login:email=^USER^&password=^PASS^:Invalid email or password"
 ```
 
 ### Se der errado

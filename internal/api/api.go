@@ -99,7 +99,6 @@ func (s *Server) Routes() http.Handler {
 				r.Get("/templates", s.handleListTemplates)
 
 				r.Get("/labs", s.handleListLabs)
-				r.Post("/labs", s.handleCreateLab)
 				r.Get("/labs/{slug}", s.handleGetLab)
 				r.Delete("/labs/{slug}", s.handleDeleteLab)
 				r.Post("/labs/{slug}/connect", s.handleNetworkOp(true))
@@ -139,9 +138,32 @@ func (s *Server) Routes() http.Handler {
 						r.Post("/versions", s.handleAddScenarioVersion)
 						r.Post("/publish", s.handlePublishScenario)
 						r.Post("/archive", s.handleArchiveScenario)
-						r.Post("/test", s.handleTestScenario)
 					})
 				})
+			})
+		})
+
+		// Criar um lab (ou testar um rascunho de cenário) faz o pull da
+		// imagem de cada node de forma síncrona antes de responder. Uma
+		// imagem que ainda não está em cache local — o caso comum na
+		// primeira vez que um template é usado, ou quando o host troca —
+		// pode facilmente passar de 30s (a imagem `atacante`, só ela, tem
+		// ~1.4GB comprimidos). Com o Timeout de 30s do grupo acima, o pull
+		// era cortado no meio e devolvia "context deadline exceeded" mesmo
+		// quando o registry e a rede estavam saudáveis — o problema nunca
+		// foi lentidão real, foi o teto curto demais pra essa operação
+		// específica (confirmado 2026-08-23, primeira turma a usar o
+		// template `web-ctf`). 10 minutos cobre um pull de imagem grande
+		// mesmo num link lento, sem deixar a rota sem limite nenhum.
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
+			r.Use(middleware.Timeout(10 * time.Minute))
+
+			r.Post("/labs", s.handleCreateLab)
+
+			r.Group(func(r chi.Router) {
+				r.Use(s.requireInstructor)
+				r.Post("/scenarios/{id}/test", s.handleTestScenario)
 			})
 		})
 
