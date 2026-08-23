@@ -1,0 +1,109 @@
+name: web-ctf
+description: Juice Shop + CTFd — a turma inteira competindo pelas mesmas flags, com placar ao vivo
+version: 1
+
+# Cenário anunciado no fechamento da AULA OWASP Top 10: "em vez de vocês
+# contra o cenário, é a turma inteira competindo pelas mesmas flags, com
+# placar ao vivo". Isso muda o modelo de instanciação de todo lab anterior
+# desta plataforma:
+#
+#   TODOS os outros templates: "cada aluno sobe o próprio lab".
+#   Este template:              o INSTRUTOR sobe UMA ÚNICA instância, e
+#                                a turma inteira entra pelos MESMOS dois
+#                                endereços (juice-<slug> e ctf-<slug>).
+#
+# Não existe suporte de plataforma para "vários alunos, um lab só" além do
+# `shared: true` de rede (usado na AULA Portas para os alunos se enxergarem,
+# não para compartilhar um alvo). Como os desafios de hoje são resolvidos
+# pelo navegador de cada aluno contra endereços HTTP públicos — não por um
+# terminal dentro do lab — uma única instância já basta: ninguém precisa da
+# própria cópia do Juice Shop ou do CTFd para competir nela. Isso é o que
+# torna "mesmas flags, placar ao vivo" possível sem nenhuma mudança na
+# plataforma. Veja o roteiro (`web-ctf.roteiro.md`) para o procedimento de
+# setup, único e feito uma vez pelo instrutor antes da aula.
+#
+# O CTFd só sabe autenticar as flags do Juice Shop porque as duas pontas
+# compartilham a mesma CTF_KEY: o Juice Shop deriva a flag de cada desafio a
+# partir dela, e o `juice-shop-ctf-cli` (rodado pelo instrutor antes da aula,
+# fora do lab) usa a mesma chave para gerar o arquivo que o CTFd importa.
+# Trocar a chave abaixo invalida qualquer CSV já gerado com a antiga.
+
+networks:
+  - name: lab
+    description: >-
+      Segmento único: Juice Shop e CTFd lado a lado, mais a estação de
+      trabalho para os desafios que pedem terminal (hash cracking, força
+      bruta). Sem segmentação para investigar — o assunto de hoje são as
+      falhas de aplicação já vistas na AULA OWASP, agora em formato de
+      competição.
+    subnet: 10.50.1.0/24
+    internal: true
+
+nodes:
+  # Só é necessária para os desafios que passam por terminal (ex.: quebrar o
+  # hash vazado com hashcat + rockyou, ou uma tentativa de força bruta com
+  # hydra). A maior parte da competição acontece no navegador de cada aluno,
+  # contra os dois endereços expostos abaixo — não é preciso "subir" nada
+  # pessoal para competir.
+  - name: estacao
+    image: registry.labs.pepper.dev.br/cyberlab/atacante:1
+    networks: [lab]
+    capabilities: [NET_RAW]
+    egress: true
+    shell: /bin/bash
+    limits:
+      cpus: "1.0"
+      memory: 2g
+
+  - name: juice
+    image: bkimminich/juice-shop
+    networks: [lab]
+    env:
+      # A chave que amarra os desafios do Juice Shop às flags que o CTFd
+      # aceita. Ver nota no topo do arquivo antes de mudar.
+      CTF_KEY: chave-ctf-aula-2026
+    expose_http:
+      - port: 3000
+        subdomain: juice
+    limits:
+      cpus: "1.0"
+      memory: 1g
+
+  - name: ctfd
+    image: ctfd/ctfd
+    networks: [lab]
+    env:
+      # CTFd só suporta MySQL/MariaDB ou SQLite — Postgres não tem driver na
+      # imagem oficial, e SQLite recusa o import do CSV de desafios
+      # (confirmado testando: "Importing not currently supported for SQLite
+      # databases"). Daí o node `ctfd-db` abaixo em vez do padrão Postgres
+      # do resto da plataforma.
+      DATABASE_URL: mysql+pymysql://ctfd:ctfd@ctfd-db/ctfd
+      SECRET_KEY: chave-secreta-aula-ctf
+    expose_http:
+      - port: 8000
+        subdomain: ctf
+    limits:
+      cpus: "0.5"
+      memory: 512m
+
+  - name: ctfd-db
+    image: mariadb:10.11
+    networks: [lab]
+    env:
+      MYSQL_ROOT_PASSWORD: ctfd
+      MYSQL_USER: ctfd
+      MYSQL_PASSWORD: ctfd
+      MYSQL_DATABASE: ctfd
+    limits:
+      cpus: "0.5"
+      memory: 512m
+
+limits:
+  cpus: "0.5"
+  memory: 512m
+  pids: 256
+
+# Aula de 3h de competição livre, mais a folga de sempre para quem quiser
+# continuar depois do horário — igual à AULA OWASP.
+ttl_hours: 6
