@@ -51,6 +51,16 @@ nodes:
       # A chave que amarra os desafios do Juice Shop às flags que o CTFd
       # aceita. Ver nota no topo do arquivo antes de mudar.
       CTF_KEY: chave-ctf-aula-2026
+      # Sem isso, CTF_KEY sozinha não basta: o Juice Shop só INCLUI a flag na
+      # notificação de "desafio resolvido" (o toast que aparece na tela, e o
+      # evento de socket por trás dele) se `ctf.showFlagsInNotifications`
+      # estiver true — false por padrão (config/default.yml). Não existe
+      # variável de ambiente direta pra esse campo; `NODE_CONFIG` é o
+      # mecanismo do próprio pacote `config` (usado pelo Juice Shop) pra
+      # sobrepor qualquer chave do YAML sem montar arquivo nenhum.
+      # Confirmado testando: sem isto, o aluno resolve o desafio e não vê
+      # flag nenhuma em lugar algum — não é um passo cosmético.
+      NODE_CONFIG: '{"ctf":{"showFlagsInNotifications":true}}'
     expose_http:
       - port: 3000
         subdomain: juice

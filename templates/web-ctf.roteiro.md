@@ -146,8 +146,17 @@ técnica escondida atrás de uma tela diferente" é a régua para toda a aula.
 
 Explique a mecânica: cada desafio no CTFd tem uma descrição, uma categoria,
 uma pontuação e dicas gratuitas (custam zero pontos — use sem medo). Achar
-a falha no Juice Shop revela uma flag (formato de código, não um texto
-óbvio); essa flag se submete no CTFd para valer os pontos.
+a falha no Juice Shop revela uma flag; essa flag se submete no CTFd para
+valer os pontos.
+
+**Onde a flag aparece, exatamente:** no instante em que o desafio é
+resolvido, o Juice Shop mostra uma notificação (sino no canto superior
+direito) com o nome do desafio e um pequeno ícone de bandeira 🚩 ao lado —
+clicar nele copia a flag para a área de transferência. Não é a página do
+Score Board que mostra a flag (o Score Board só marca o quê foi resolvido,
+sem revelar nada); é essa notificação, e só aparece nela. Mostre isso ao
+vivo resolvendo o desafio `Privacy Policy` (o mais simples: só abrir o menu
+e clicar em **Privacy Policy**) antes de soltar a turma.
 
 > **Nota:** avise, sem rodeios, que o Juice Shop de hoje é **um só,
 > compartilhado por toda a turma** — diferente de todo lab anterior, em que
@@ -305,6 +314,16 @@ hydra -l admin@juice-sh.op -P /usr/share/wordlists/rockyou.txt \
 ```
 
 ### Se der errado
+
+**"Resolvi o desafio no Juice Shop e não apareceu flag em lugar nenhum."**
+Falta a variável `NODE_CONFIG` do node `juice` (já vem no `web-ctf.yml`) —
+sem ela, `ctf.showFlagsInNotifications` fica `false` (padrão do Juice
+Shop) e a notificação de "desafio resolvido" não inclui a flag, mesmo com
+`CTF_KEY` certa. Confirme em
+`https://juice-<slug>.labs.dominio.com/rest/admin/application-configuration`
+que `ctf.showFlagsInNotifications` está `true`; se não estiver, o node
+precisa subir de novo com a variável presente — não tem como ativar isso
+depois, em runtime, sem recriar o container.
 
 **"O CSV não importa, erro de SQLite."** O `web-ctf.yml` já sobe MariaDB
 (`ctfd-db`) por causa disso — confirme que o node está de pé e que
