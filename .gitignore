@@ -46,3 +46,8 @@ recordings/
 .idea/
 .vscode/
 *.swp
+
+# Roteiros de aula são material privado do instrutor: entregam as respostas
+# do exercício. Vivem ao lado dos templates na máquina que builda a imagem
+# (o painel os serve só para instrutores), nunca no repositório público.
+templates/*.roteiro.md

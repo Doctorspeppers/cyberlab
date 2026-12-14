@@ -18,8 +18,9 @@ version: 1
 #
 #   docker build -t cyberlab/aula-portas:1 deploy/images/aula-portas
 #
-# Roteiro da aula (1h30) em aula-segmentacao.roteiro.md, visível no painel
-# apenas para instrutores.
+# O roteiro da aula (1h30) é material privado do instrutor: fica fora do
+# repositório, ao lado deste template na máquina que builda a imagem, e o
+# painel o mostra apenas para instrutores.
 
 networks:
   - name: publica

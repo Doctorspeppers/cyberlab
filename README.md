@@ -35,7 +35,8 @@ sem um aluno enxergando o lab do outro.
 ## Funcionalidades
 
 - **Catálogo de cenários declarativos** em YAML, com roteiro de aula opcional
-  visível apenas para instrutores.
+  visível apenas para instrutores. O roteiro é um arquivo privado do
+  instrutor, fora do repositório: cenário público não entrega as respostas.
 - **Editor de cenários no painel**, com validação, versões, publicação,
   arquivamento e lab de teste antes de liberar para a turma.
 - **Multi-instância por aluno**: o mesmo cenário sobe N vezes, isolado por
@@ -263,6 +264,10 @@ simulado.
 
 As decisões de arquitetura e as alternativas descartadas estão registradas em
 [`docs/DECISOES.md`](docs/DECISOES.md).
+
+## Licença
+
+[MIT](LICENSE). Use, modifique e redistribua, mantendo o aviso de copyright.
 
 ## Autor
 

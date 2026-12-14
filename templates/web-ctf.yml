@@ -18,9 +18,9 @@ version: 1
 # contra endereços HTTP públicos — não por um terminal dentro deste lab —
 # uma única instância já basta: ninguém precisa da própria cópia do Juice
 # Shop ou do CTFd para competir nela. Isso é o que torna "mesmas flags,
-# placar ao vivo" possível sem nenhuma mudança na plataforma. Veja o roteiro
-# (`web-ctf.roteiro.md`) para o procedimento de setup, único e feito uma vez
-# pelo instrutor antes da aula.
+# placar ao vivo" possível sem nenhuma mudança na plataforma. O procedimento
+# de setup, único e feito uma vez pelo instrutor antes da aula, está no
+# roteiro privado do instrutor, fora do repositório.
 #
 # Quem precisar de terminal (hash cracking, força bruta, sqlmap) sobe o
 # próprio template `atacante` — avulso, isolado por aluno, com saída para a
