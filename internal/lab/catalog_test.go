@@ -93,7 +93,9 @@ func TestRoteiroNaoViraTemplate(t *testing.T) {
 }
 
 // TestCatalogoRealTemAulaSegmentacao trava o cenário da aula: se alguém
-// renomear o template ou o roteiro, o teste acusa antes de a aula começar.
+// renomear o template, o teste acusa antes de a aula começar. O roteiro não
+// entra na checagem: ele é material privado do instrutor e não vive no
+// repositório.
 func TestCatalogoRealTemAulaSegmentacao(t *testing.T) {
 	c, err := LoadCatalog(context.Background(), "../../templates", nil)
 	if err != nil {
@@ -103,9 +105,6 @@ func TestCatalogoRealTemAulaSegmentacao(t *testing.T) {
 	tmpl, err := c.Get("aula-segmentacao")
 	if err != nil {
 		t.Fatalf("template da aula de segmentação sumiu do catálogo: %v", err)
-	}
-	if tmpl.Roteiro == "" {
-		t.Error("aula-segmentacao ficou sem roteiro: o painel não teria o que mostrar ao instrutor")
 	}
 	if len(tmpl.Networks) != 2 {
 		t.Errorf("a aula depende de exatamente duas redes, encontrei %d", len(tmpl.Networks))

@@ -116,4 +116,4 @@ Autonomia reduz o gargalo de o instrutor provisionar tudo à mão, e a quota mai
 
 ## Publicação
 
-**Decidido:** nada é publicado externamente. O plano vive neste repositório privado e em arquivo local.
+**Decidido:** o código é público, sob licença MIT. O que continua fora do repositório é o material do instrutor: os roteiros de aula (`templates/*.roteiro.md`, ignorados pelo git e servidos pelo painel só para instrutores) e o planejamento interno. Cenário público com roteiro público entrega as respostas do exercício.
